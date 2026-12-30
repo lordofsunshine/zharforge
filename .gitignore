@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+server.txt
+.freebuff/
+.deploy/
+*.log
