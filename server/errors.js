@@ -33,3 +33,12 @@ export class ConflictError extends HttpError {
     this.name = 'ConflictError';
   }
 }
+
+export function isSqliteConstraintError(error) {
+  const code = String(error?.code || '');
+  const message = String(error?.message || '');
+  if (code.startsWith('SQLITE_CONSTRAINT') || code === 'ERR_SQLITE_ERROR') {
+    if (code !== 'ERR_SQLITE_ERROR' || /constraint failed/i.test(message)) return true;
+  }
+  return /constraint failed/i.test(message) && (error?.errcode === 19 || error?.errstr === 'constraint failed' || /sqlite/i.test(message));
+}

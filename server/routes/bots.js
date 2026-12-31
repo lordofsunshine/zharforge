@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
-import { ConflictError, NotFoundError, TokenError, ValidationError } from '../errors.js';
+import { ConflictError, NotFoundError, TokenError, ValidationError, isSqliteConstraintError } from '../errors.js';
 import {
   DEFAULT_SETTINGS,
   createStarterFlows,
@@ -198,7 +198,7 @@ export async function botRoutes(app) {
         now
       });
     } catch (error) {
-      if (String(error?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+      if (isSqliteConstraintError(error)) {
         throw new ConflictError('This bot token is already connected or the bot limit was reached.');
       }
       throw error;
@@ -272,7 +272,7 @@ export async function botRoutes(app) {
         }, row.version || 0);
       } catch (error) {
         if (wasDesiredRunning) await resumeDesired().catch(() => {});
-        if (String(error?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+        if (isSqliteConstraintError(error)) {
           throw new ConflictError('This token is already connected to another bot.');
         }
         throw error;
@@ -294,8 +294,13 @@ export async function botRoutes(app) {
   }));
 
   app.get('/api/bots/:id/discord-options', { onRequest: ownedBot }, async (request) => {
-    const guildId = parseStoredJson(request.botRow?.settings_json, {}).testGuildId || '';
-    if (!guildId || !SNOWFLAKE.test(guildId)) return { channels: [], roles: [], guildId: '' };
+    const storedGuildId = parseStoredJson(request.botRow?.settings_json, {}).testGuildId || '';
+    const queryGuildId = typeof request.query?.guildId === 'string' ? request.query.guildId.trim() : '';
+    const guildId = queryGuildId || storedGuildId;
+    if (guildId && !SNOWFLAKE.test(guildId)) {
+      throw new ValidationError('Enter a valid numeric Discord server ID.');
+    }
+    if (!guildId) return { channels: [], roles: [], guildId: '' };
     const token = getBotToken(request.botRow);
     const [channels, roles] = await Promise.all([
       discordRequest(token, `/guilds/${guildId}/channels`),
@@ -303,7 +308,7 @@ export async function botRoutes(app) {
     ]);
     return {
       guildId,
-      channels: (channels || []).filter((channel) => [0, 5].includes(channel.type)).map((channel) => ({ id: channel.id, name: channel.name, type: channel.type })),
+      channels: (channels || []).filter((channel) => [0, 2, 5].includes(channel.type)).map((channel) => ({ id: channel.id, name: channel.name, type: channel.type })),
       roles: (roles || []).filter((role) => !role.managed && role.id !== guildId).map((role) => ({ id: role.id, name: role.name }))
     };
   });
@@ -399,7 +404,7 @@ export async function botRoutes(app) {
         });
       } catch (error) {
         await fs.rm(absolute, { force: true }).catch(() => {});
-        if (String(error?.code || '').startsWith('SQLITE_CONSTRAINT')) {
+        if (isSqliteConstraintError(error)) {
           throw new ValidationError('Upload limit reached. Delete unused files before uploading more.');
         }
         throw error;

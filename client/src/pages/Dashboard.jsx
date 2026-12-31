@@ -21,13 +21,14 @@ import { Modal } from '../components/Modal.jsx';
 import { StatusPill } from '../components/StatusPill.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { api } from '../lib/api.js';
+import { useBusy } from '../lib/useBusy.js';
 import { botAvatarUrl, timeAgo } from '../lib/utils.js';
 
 function CreateBotModal({ open, onClose, onCreated, policy }) {
   const [name, setName] = useState('');
   const [token, setToken] = useState('');
   const [showToken, setShowToken] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submitting, beginSubmitting, endSubmitting, resetSubmitting] = useBusy(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -35,10 +36,10 @@ function CreateBotModal({ open, onClose, onCreated, policy }) {
       setName('');
       setToken('');
       setShowToken(false);
-      setSubmitting(false);
+      resetSubmitting();
       setError('');
     }
-  }, [open]);
+  }, [open, resetSubmitting]);
 
   const handleClose = () => {
     if (!submitting) onClose();
@@ -55,7 +56,7 @@ function CreateBotModal({ open, onClose, onCreated, policy }) {
       setError('Paste your Discord bot token to continue.');
       return;
     }
-    setSubmitting(true);
+    if (!beginSubmitting()) return;
     setError('');
     try {
       const data = await api('/api/bots', {
@@ -63,10 +64,11 @@ function CreateBotModal({ open, onClose, onCreated, policy }) {
         body: { name: name.trim(), token: token.trim() }
       });
       setToken('');
+      await endSubmitting();
       onCreated(data.bot);
     } catch (err) {
+      await endSubmitting();
       setError(err.message || 'Could not create the bot.');
-      setSubmitting(false);
     }
   };
 
@@ -150,7 +152,7 @@ function CreateBotModal({ open, onClose, onCreated, policy }) {
 
         <div className="modal-actions">
           <button type="button" className="btn btn-ghost" onClick={handleClose} disabled={submitting}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" className={`btn btn-primary${submitting ? ' is-busy' : ''}`} disabled={submitting}>
             {submitting ? <><span className="spinner spinner-sm" /> Verifying token…</> : 'Verify & create bot'}
           </button>
         </div>
@@ -169,7 +171,7 @@ function DeleteBotModal({ bot, onClose, onConfirm, deleting }) {
           </p>
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={deleting}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={deleting}>
+            <button type="button" className={`btn btn-danger${deleting ? ' is-busy' : ''}`} onClick={onConfirm} disabled={deleting}>
               {deleting ? <><span className="spinner spinner-sm" /> Deleting…</> : <><Trash2 size={16} /> Delete bot</>}
             </button>
           </div>
@@ -200,7 +202,7 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, beginDeleting, endDeleting] = useBusy(false);
 
   const load = useCallback(async () => {
     try {
@@ -211,7 +213,7 @@ export default function Dashboard() {
       setError('');
     } catch (err) {
       if (err.status === 401) {
-        navigate('/', { replace: true });
+        navigate('/', { replace: true, viewTransition: true });
         return;
       }
       setError(err.message || 'Could not load your bots.');
@@ -233,7 +235,7 @@ export default function Dashboard() {
           return fresh ? { ...bot, runtime: { ...bot.runtime, ...fresh.runtime }, lastError: fresh.lastError } : bot;
         }));
       } catch (error) {
-        if (error.status === 401) navigate('/', { replace: true });
+        if (error.status === 401) navigate('/', { replace: true, viewTransition: true });
       }
     };
     load();
@@ -249,21 +251,20 @@ export default function Dashboard() {
   const handleCreated = (bot) => {
     setCreateOpen(false);
     push(`"${bot.name}" is ready to build.`, 'success');
-    navigate(`/app/bots/${bot.id}`);
+    navigate(`/app/bots/${bot.id}`, { viewTransition: true });
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget || deleting) return;
-    setDeleting(true);
+    if (!deleteTarget || !beginDeleting()) return;
     try {
       await api(`/api/bots/${deleteTarget.id}`, { method: 'DELETE' });
+      await endDeleting();
       setBots((items) => items.filter((item) => item.id !== deleteTarget.id));
       push(`"${deleteTarget.name}" was deleted.`, 'success');
       setDeleteTarget(null);
     } catch (err) {
+      await endDeleting();
       push(err.message || 'Could not delete the bot.', 'error');
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -391,7 +392,7 @@ export default function Dashboard() {
                       >
                         <Trash2 size={17} />
                       </button>
-                      <Link to={`/app/bots/${bot.id}`} className="btn btn-secondary btn-sm">
+                      <Link to={`/app/bots/${bot.id}`} viewTransition className="btn btn-secondary btn-sm">
                         Open builder <ArrowUpRight size={15} />
                       </Link>
                     </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useBlocker, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeft,
@@ -8,16 +8,29 @@ import {
   ChevronDown,
   Copy,
   Download,
+  Eye,
+  EyeOff,
   Hash,
+  ListFilter,
+  MessagesSquare,
+  MoreHorizontal,
+  MousePointerClick,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
   Save,
   Settings,
+  ShieldCheck,
+  Smile,
   Square,
   Terminal,
+  TextCursorInput,
   Trash2,
   Upload,
-  UserPlus
+  UserMinus,
+  UserPlus,
+  Volume2
 } from 'lucide-react';
 import { Logo } from '../components/Logo.jsx';
 import { Modal } from '../components/Modal.jsx';
@@ -25,18 +38,16 @@ import { LogsPanel } from '../builder/LogsPanel.jsx';
 import { SettingsPanel } from '../builder/SettingsPanel.jsx';
 import { AnalyticsPanel } from '../builder/AnalyticsPanel.jsx';
 import { FlowEditor } from '../builder/FlowEditor.jsx';
+import { BuilderSidebar } from '../builder/BuilderSidebar.jsx';
 import { MessagePreview } from '../builder/MessagePreview.jsx';
-import { TRIGGER_OPTIONS, createEmptyFlow } from '../builder/constants.js';
+import { TRIGGER_GROUPS, TRIGGER_OPTIONS, createEmptyFlow } from '../builder/constants.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { api } from '../lib/api.js';
+import { useBusy } from '../lib/useBusy.js';
 import { botAvatarUrl, displayName, triggerSummary } from '../lib/utils.js';
 
-const TRIGGER_ICONS = {
-  command: Terminal,
-  keyword: Hash,
-  welcome: UserPlus
-};
+const TRIGGER_BY_TYPE = Object.fromEntries(TRIGGER_OPTIONS.map((option) => [option.type, option]));
 
 function normalizeUploads(list) {
   return Object.fromEntries((list || []).map((upload) => [upload.id, upload]));
@@ -59,21 +70,34 @@ export default function Builder() {
   const [view, setView] = useState('commands');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [actionBusy, setActionBusy] = useState(null);
+  const [saving, beginSaving, endSaving] = useBusy(false);
+  const [actionBusy, beginAction, endAction] = useBusy(null);
   const [uploading, setUploading] = useState(0);
+  const [importing, beginImporting, endImporting] = useBusy(false);
   const [logsOpen, setLogsOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [collapsedFlowGroups, setCollapsedFlowGroups] = useState(() => ({
+    ...Object.fromEntries(TRIGGER_OPTIONS.map((option) => [option.type, true])),
+    other: true
+  }));
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, beginDeleting, endDeleting] = useBusy(false);
   const contentRef = useRef(null);
   const importInputRef = useRef(null);
+  const actionsMenuRef = useRef(null);
   const draftRevisionRef = useRef(0);
   const latestLogIdRef = useRef(0);
+  const allowLeaveRef = useRef(false);
 
   const dirty = Boolean(draft) && (JSON.stringify({ name: draft.name, settings: draft.settings, flows: draft.flows }) !== savedSnapshot || Boolean(draft.token.trim()));
   const nickname = user ? displayName(user) : 'there';
   const flowLimitReached = Boolean(draft) && draft.flows.length >= limits.maxFlowsPerBot;
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (
+    dirty && !allowLeaveRef.current && currentLocation.pathname !== nextLocation.pathname
+  ));
 
   const hydrate = useCallback((nextBot, { resetView = false } = {}) => {
     const nextDraft = {
@@ -114,11 +138,11 @@ export default function Builder() {
       .catch((error) => {
         if (cancelled) return;
         if (error.status === 401) {
-          navigate('/', { replace: true });
+          navigate('/', { replace: true, viewTransition: true });
           return;
         }
         if (error.status === 404) {
-          navigate('/app', { replace: true });
+          navigate('/app', { replace: true, viewTransition: true });
           return;
         }
         setLoadError(error.message || 'Could not load this bot.');
@@ -150,8 +174,8 @@ export default function Builder() {
           }
         }
       } catch (error) {
-        if (error.status === 401) navigate('/', { replace: true });
-        if (error.status === 404) navigate('/app', { replace: true });
+        if (error.status === 401) navigate('/', { replace: true, viewTransition: true });
+        if (error.status === 404) navigate('/app', { replace: true, viewTransition: true });
       }
     };
     poll();
@@ -171,7 +195,7 @@ export default function Builder() {
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const result = await api(`/api/bots/${id}/discord-options`);
+        const result = await api(`/api/bots/${id}/discord-options?guildId=${encodeURIComponent(guildId)}`);
         if (!cancelled) setDiscordOptions(result);
       } catch (error) {
         if (!cancelled) {
@@ -198,23 +222,23 @@ export default function Builder() {
   }, [view]);
 
   useEffect(() => {
-    if (!dirty) return undefined;
-    const popstate = () => {
-      const leave = window.confirm('You have unsaved changes. Leave the builder without saving?');
-      if (!leave) window.history.pushState({ zharforgeGuard: true }, '', window.location.href);
-    };
-    window.history.pushState({ zharforgeGuard: true }, '', window.location.href);
-    window.addEventListener('popstate', popstate);
     const handler = (event) => {
+      if (!dirty) return;
       event.preventDefault();
       event.returnValue = '';
     };
     window.addEventListener('beforeunload', handler);
     return () => {
       window.removeEventListener('beforeunload', handler);
-      window.removeEventListener('popstate', popstate);
     };
   }, [dirty]);
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    const leave = window.confirm('You have unsaved changes. Leave the builder without saving?');
+    if (leave) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
 
   const updateDraft = useCallback((updater) => {
     draftRevisionRef.current += 1;
@@ -247,10 +271,9 @@ export default function Builder() {
   }, []);
 
   const saveDraft = async ({ quiet = false } = {}) => {
-    if (!draft || saving) return null;
+    if (!draft || !beginSaving()) return null;
     const submittedRevision = draftRevisionRef.current;
     const submittedToken = draft.token.trim();
-    setSaving(true);
     try {
       const body = { name: draft.name, settings: draft.settings, flows: draft.flows, version: bot.version };
       if (submittedToken) body.token = submittedToken;
@@ -283,17 +306,17 @@ export default function Builder() {
       return fresh;
     } catch (error) {
       if (error.status === 401) {
-        navigate('/', { replace: true });
+        navigate('/', { replace: true, viewTransition: true });
         return null;
       }
       if (error.status === 404) {
-        navigate('/app', { replace: true });
+        navigate('/app', { replace: true, viewTransition: true });
         return null;
       }
       push(error.message || 'Could not save changes.', 'error');
       return null;
     } finally {
-      setSaving(false);
+      await endSaving();
     }
   };
 
@@ -312,7 +335,7 @@ export default function Builder() {
       push('Wait for uploads to finish before starting the bot.', 'error');
       return;
     }
-    setActionBusy('start');
+    if (!beginAction('start')) return;
     try {
       if (dirty) {
         const saved = await saveDraft({ quiet: true });
@@ -355,19 +378,19 @@ export default function Builder() {
       }
     } catch (error) {
       if (error.status === 401) {
-        navigate('/', { replace: true });
+        navigate('/', { replace: true, viewTransition: true });
         return;
       }
       setLogsOpen(true);
       push(error.message || 'Could not start the bot.', 'error');
     } finally {
-      setActionBusy(null);
+      await endAction(null);
     }
   };
 
   const handleStop = async () => {
     if (actionBusy) return;
-    setActionBusy('stop');
+    if (!beginAction('stop')) return;
     try {
       const data = await api(`/api/bots/${id}/stop`, { method: 'POST' });
       const fresh = data.bot;
@@ -376,18 +399,17 @@ export default function Builder() {
       push('Bot stopped.', 'success');
     } catch (error) {
       if (error.status === 401) {
-        navigate('/', { replace: true });
+        navigate('/', { replace: true, viewTransition: true });
         return;
       }
       push(error.message || 'Could not stop the bot.', 'error');
     } finally {
-      setActionBusy(null);
+      await endAction(null);
     }
   };
 
   const handleBack = () => {
-    if (dirty && !window.confirm('You have unsaved changes. Leave the builder without saving?')) return;
-    navigate('/app');
+    navigate('/app', { viewTransition: true });
   };
 
   const handleAddFlow = (type) => {
@@ -468,7 +490,7 @@ export default function Builder() {
   const importFlows = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || !draft) return;
+    if (!file || !draft || !beginImporting()) return;
     try {
       const parsed = JSON.parse(await file.text());
       const incoming = Array.isArray(parsed) ? parsed : Array.isArray(parsed.flows) ? parsed.flows : parsed.flow ? [parsed.flow] : [parsed];
@@ -507,23 +529,28 @@ export default function Builder() {
       push(skipped ? `Imported ${accepted.length} flows. ${skipped} exceeded the bot limit.` : `Imported ${accepted.length} flows.`, 'success');
     } catch (error) {
       push(error.message || 'Could not import this JSON file.', 'error');
+    } finally {
+      await endImporting();
     }
   };
 
   const handleDeleteBot = async () => {
     if (deleting) return;
-    setDeleting(true);
+    beginDeleting();
     try {
       await api(`/api/bots/${id}`, { method: 'DELETE' });
+      await endDeleting();
       push(`"${bot?.name || 'Bot'}" was deleted.`, 'success');
-      navigate('/app');
+      allowLeaveRef.current = true;
+      navigate('/app', { viewTransition: true });
     } catch (error) {
       if (error.status === 401) {
-        navigate('/', { replace: true });
+        await endDeleting();
+        navigate('/', { replace: true, viewTransition: true });
         return;
       }
+      await endDeleting();
       push(error.message || 'Could not delete the bot.', 'error');
-      setDeleting(false);
       setDeleteOpen(false);
     }
   };
@@ -534,6 +561,70 @@ export default function Builder() {
       .filter((flow) => flow.id !== view && flow.trigger.type === 'command')
       .map((flow) => flow.trigger.command.name);
   }, [draft, view]);
+
+  const flowGroups = useMemo(() => {
+    if (!draft) return [];
+    const byType = new Map();
+    for (const flow of draft.flows) {
+      const type = flow.trigger.type;
+      if (!byType.has(type)) byType.set(type, []);
+      byType.get(type).push(flow);
+    }
+    const orderedTypes = TRIGGER_OPTIONS.map((option) => option.type);
+    const singleGroups = [];
+    const groups = [];
+    for (const type of orderedTypes) {
+      if (!byType.has(type)) continue;
+      const flows = byType.get(type);
+      if (flows.length === 1) {
+        singleGroups.push({ type, flows });
+        continue;
+      }
+      groups.push({
+        type,
+        label: TRIGGER_BY_TYPE[type]?.label || type,
+        flows
+      });
+    }
+    for (const [type, flows] of byType) {
+      if (orderedTypes.includes(type)) continue;
+      groups.push({ type, label: type, flows });
+    }
+    if (singleGroups.length > 1) {
+      groups.push({
+        type: 'other',
+        label: 'Other',
+        flows: singleGroups.flatMap((group) => group.flows)
+      });
+    } else if (singleGroups.length === 1) {
+      groups.push({
+        type: singleGroups[0].type,
+        label: TRIGGER_BY_TYPE[singleGroups[0].type]?.label || singleGroups[0].type,
+        flows: singleGroups[0].flows
+      });
+    }
+    return groups;
+  }, [draft]);
+
+  const activeGroupKey = flowGroups.find((group) => group.flows.some((flow) => flow.id === view))?.type || '';
+
+  useEffect(() => {
+    if (!activeGroupKey) return;
+    setCollapsedFlowGroups((previous) => (
+      previous[activeGroupKey] ? { ...previous, [activeGroupKey]: false } : previous
+    ));
+  }, [activeGroupKey]);
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return;
+    const close = (event) => {
+      if (!actionsMenuRef.current?.contains(event.target)) setActionsMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [actionsMenuOpen]);
+
+  const closeActionsMenu = () => setActionsMenuOpen(false);
 
   if (loading) {
     return (
@@ -551,7 +642,7 @@ export default function Builder() {
         <div className="empty-icon"><AlertCircle size={28} /></div>
         <h1>Could not open this bot</h1>
         <p>{loadError || 'The bot may have been deleted.'}</p>
-        <button type="button" className="btn btn-primary" onClick={() => navigate('/app')}>Back to your bots</button>
+        <button type="button" className="btn btn-primary" onClick={() => navigate('/app', { viewTransition: true })}>Back to your bots</button>
       </div>
     );
   }
@@ -559,140 +650,49 @@ export default function Builder() {
   const selectedFlow = view !== 'settings' && view !== 'commands' && view !== 'analytics'
     ? draft.flows.find((flow) => flow.id === view)
     : null;
+  const toggleFlowGroup = (type) => {
+    setCollapsedFlowGroups((previous) => ({ ...previous, [type]: !previous[type] }));
+  };
   const isRunning = runtime.status === 'running' || runtime.status === 'starting';
   const isStopping = runtime.status === 'stopping';
   const hasErrorLogs = runtime.logs.some((entry) => entry.level === 'error');
   const startDisabled = Boolean(actionBusy) || saving || uploading > 0;
 
   return (
-    <div className="builder-root">
-      <aside className="builder-sidebar">
-        <a
-          href="/app"
-          className="builder-brand"
-          aria-label="Back to dashboard"
-          onClick={(event) => {
-            event.preventDefault();
-            handleBack();
-          }}
-        >
-          <Logo />
-        </a>
-
-        <button type="button" className="back-link" onClick={handleBack}>
-          <ArrowLeft size={15} /> All bots
-        </button>
-
-        <div className="builder-bot-card">
-          <div className="bot-avatar-wrap">
-            <img className="avatar avatar-md" src={botAvatarUrl(bot, 96)} alt="" />
-            <span className={`avatar-status avatar-status-${runtime.status}`} />
-          </div>
-          <div className="builder-bot-info">
-            <strong title={draft.name}>{draft.name || 'Untitled bot'}</strong>
-            <span>@{bot.botUsername}</span>
-          </div>
-        </div>
-
-        <div className="builder-nav">
-          <div className="sidebar-label">Commands</div>
-          {draft.flows.length > 0 && (
-            <div className="flow-list">
-              {draft.flows.map((flow) => {
-                const Icon = TRIGGER_ICONS[flow.trigger.type] || Terminal;
-                return (
-                  <button
-                    key={flow.id}
-                    type="button"
-                    className={`flow-item${view === flow.id ? ' active' : ''}${!flow.enabled ? ' is-disabled' : ''}`}
-                    onClick={() => setView(flow.id)}
-                  >
-                    <span className="flow-item-icon"><Icon size={15} /></span>
-                    <span className="flow-item-text">
-                      <strong>{flow.name || 'Untitled flow'}</strong>
-                      <small>{triggerSummary(flow)}</small>
-                    </span>
-                    {!flow.enabled && <span className="flow-off">Off</span>}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className={`add-flow-btn${addMenuOpen ? ' open' : ''}`}
-            onClick={() => setAddMenuOpen((value) => !value)}
-            disabled={flowLimitReached}
-            title={flowLimitReached ? `Limit: ${limits.maxFlowsPerBot} flows per bot` : undefined}
-          >
-            <Plus size={16} /> Add flow <ChevronDown size={15} className="add-flow-chevron" />
-          </button>
-
-          {addMenuOpen && (
-            <div className="add-flow-menu">
-              {TRIGGER_OPTIONS.map((option) => {
-                const Icon = TRIGGER_ICONS[option.type];
-                return (
-                  <button key={option.type} type="button" className="add-flow-option" onClick={() => handleAddFlow(option.type)}>
-                    <span className="add-flow-option-icon"><Icon size={15} /></span>
-                    <span>
-                      <strong>{option.label}</strong>
-                      <small>{option.hint}</small>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="nav-divider" />
-          <div className="sidebar-label">Configuration</div>
-
-          <button
-            type="button"
-            className={`flow-item settings-item${view === 'settings' ? ' active' : ''}`}
-            onClick={() => setView('settings')}
-          >
-            <span className="flow-item-icon"><Settings size={15} /></span>
-            <span className="flow-item-text">
-              <strong>Bot settings</strong>
-              <small>Presence, sync, token</small>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className={`flow-item settings-item${view === 'analytics' ? ' active' : ''}`}
-            onClick={() => setView('analytics')}
-          >
-            <span className="flow-item-icon"><BarChart3 size={15} /></span>
-            <span className="flow-item-text">
-              <strong>Analytics</strong>
-              <small>Uptime, ping, commands</small>
-            </span>
-          </button>
-        </div>
-
-        <div className="builder-sidebar-bottom">
-          <button
-            type="button"
-            className={`sidebar-logs-btn${logsOpen ? ' active' : ''}`}
-            onClick={() => setLogsOpen((value) => !value)}
-            title="Toggle live logs"
-            aria-expanded={logsOpen}
-          >
-            <Terminal size={16} />
-            <span>Live logs</span>
-            {runtime.logs.length > 0 && <span className="count-badge">{runtime.logs.length}</span>}
-            {(runtime.error || hasErrorLogs) && <span className="logs-alert-dot" />}
-          </button>
-        </div>
-      </aside>
+    <div className={`builder-root${sidebarHidden ? ' sidebar-hidden' : ''}`}>
+      <BuilderSidebar
+        bot={bot}
+        draft={draft}
+        runtime={runtime}
+        view={view}
+        flowGroups={flowGroups}
+        collapsedFlowGroups={collapsedFlowGroups}
+        toggleFlowGroup={toggleFlowGroup}
+        setView={setView}
+        handleAddFlow={handleAddFlow}
+        addMenuOpen={addMenuOpen}
+        setAddMenuOpen={setAddMenuOpen}
+        flowLimitReached={flowLimitReached}
+        limits={limits}
+        logsOpen={logsOpen}
+        setLogsOpen={setLogsOpen}
+        hasErrorLogs={hasErrorLogs}
+        handleBack={handleBack}
+      />
 
       <main className="builder-main">
         <header className="builder-topbar">
           <div className="topbar-title">
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm sidebar-toggle"
+              onClick={() => setSidebarHidden((value) => !value)}
+              title={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'}
+              aria-label={sidebarHidden ? 'Show sidebar' : 'Hide sidebar'}
+              aria-pressed={sidebarHidden}
+            >
+              {sidebarHidden ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+            </button>
             <span className="topbar-eyebrow">Builder</span>
             <strong>
               {view === 'settings'
@@ -706,26 +706,75 @@ export default function Builder() {
             {dirty && <span className="unsaved-dot" title="Unsaved changes" />}
           </div>
           <div className="topbar-actions">
-            <a className="btn btn-ghost btn-sm docs-link" href="/docs" target="_blank" rel="noreferrer" title="Developer documentation" aria-label="Open developer documentation">
-              <BookOpen size={15} />
-              <span>Docs</span>
-            </a>
             {selectedFlow && (
-              <button type="button" className="icon-btn icon-btn-sm" onClick={() => duplicateFlow(selectedFlow.id)} disabled={flowLimitReached || saving} title="Duplicate flow" aria-label="Duplicate flow">
-                <Copy size={15} />
+              <button
+                type="button"
+                className={`btn btn-ghost btn-sm preview-toggle${previewOpen ? ' active' : ''}`}
+                onClick={() => setPreviewOpen((value) => !value)}
+                title={previewOpen ? 'Hide live preview' : 'Show live preview'}
+                aria-pressed={previewOpen}
+              >
+                {previewOpen ? <EyeOff size={15} /> : <Eye size={15} />}
+                <span>Preview</span>
               </button>
             )}
-            <button type="button" className="icon-btn icon-btn-sm" onClick={exportFlows} disabled={!draft.flows.length} title={selectedFlow ? 'Export this flow' : 'Export all flows'} aria-label="Export flows">
-              <Download size={15} />
-            </button>
-            <button type="button" className="icon-btn icon-btn-sm" onClick={() => importInputRef.current?.click()} disabled={flowLimitReached || saving} title="Import flows from JSON" aria-label="Import flows">
-              <Upload size={15} />
-            </button>
+            <div className="topbar-more" ref={actionsMenuRef}>
+              <button
+                type="button"
+                className={`icon-btn icon-btn-sm${actionsMenuOpen ? ' active' : ''}`}
+                onClick={() => setActionsMenuOpen((value) => !value)}
+                title="More actions"
+                aria-label="More actions"
+                aria-expanded={actionsMenuOpen}
+              >
+                <MoreHorizontal size={16} />
+              </button>
+              {actionsMenuOpen && (
+                <div className="topbar-more-menu" role="menu">
+                  <a className="topbar-more-item" href="/docs" target="_blank" rel="noreferrer" role="menuitem" onClick={closeActionsMenu}>
+                    <BookOpen size={15} />
+                    <span>Docs</span>
+                  </a>
+                  {selectedFlow && (
+                    <button
+                      type="button"
+                      className="topbar-more-item"
+                      role="menuitem"
+                      onClick={() => { duplicateFlow(selectedFlow.id); closeActionsMenu(); }}
+                      disabled={flowLimitReached || saving}
+                    >
+                      <Copy size={15} />
+                      <span>Duplicate flow</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="topbar-more-item"
+                    role="menuitem"
+                    onClick={() => { exportFlows(); closeActionsMenu(); }}
+                    disabled={!draft.flows.length}
+                  >
+                    <Download size={15} />
+                    <span>{selectedFlow ? 'Export this flow' : 'Export all flows'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`topbar-more-item${importing ? ' is-busy' : ''}`}
+                    role="menuitem"
+                    onClick={() => { closeActionsMenu(); importInputRef.current?.click(); }}
+                    disabled={flowLimitReached || saving || importing}
+                  >
+                    <Upload size={15} />
+                    <span>Import flows</span>
+                  </button>
+                </div>
+              )}
+            </div>
             <input ref={importInputRef} type="file" accept="application/json,.json" hidden onChange={importFlows} />
             {isRunning || isStopping ? (
               <button
                 type="button"
-                className="btn btn-stop btn-sm"
+                className={`btn btn-stop btn-sm${actionBusy === 'stop' || isStopping ? ' is-busy' : ''}`}
                 onClick={handleStop}
                 disabled={Boolean(actionBusy) || isStopping}
               >
@@ -734,7 +783,7 @@ export default function Builder() {
             ) : (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className={`btn btn-primary btn-sm${actionBusy === 'start' ? ' is-busy' : ''}`}
                 onClick={handleStart}
                 disabled={startDisabled}
               >
@@ -744,8 +793,8 @@ export default function Builder() {
           </div>
         </header>
 
-        <div className={`builder-content${selectedFlow ? ' has-preview' : ''}`} ref={contentRef}>
-          <div className={`builder-content-inner${selectedFlow ? ' with-preview' : ''}`}>
+        <div className={`builder-content${selectedFlow && previewOpen ? ' has-preview' : ''}`} ref={contentRef}>
+          <div className={`builder-content-inner${selectedFlow && previewOpen ? ' with-preview' : ''}`}>
             {policy.restrictedMode && (
               <div className="soft-banner">
                 <AlertCircle size={16} />
@@ -760,7 +809,17 @@ export default function Builder() {
                   <strong>Bot needs attention</strong>
                   <p>{runtime.error}</p>
                 </div>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>View logs</button>
+                <span className="runtime-banner-actions">
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setLogsOpen(true)}>View logs</button>
+                  <button
+                    type="button"
+                    className={`btn btn-stop btn-sm${actionBusy === 'stop' ? ' is-busy' : ''}`}
+                    onClick={handleStop}
+                    disabled={Boolean(actionBusy)}
+                  >
+                    {actionBusy === 'stop' ? <><span className="spinner spinner-sm" /> Stopping…</> : <><Square size={13} fill="currentColor" /> Stop bot</>}
+                  </button>
+                </span>
               </div>
             )}
 
@@ -776,7 +835,7 @@ export default function Builder() {
                 discordOptions={discordOptions}
               />
             ) : selectedFlow ? (
-              <div className="flow-workspace">
+              <div className={`flow-workspace${previewOpen ? ' has-preview' : ''}`}>
                 <FlowEditor
                   key={view}
                   flow={selectedFlow}
@@ -790,18 +849,20 @@ export default function Builder() {
                   push={push}
                   discordOptions={discordOptions}
                 />
-                <MessagePreview
-                  flow={selectedFlow}
-                  bot={bot}
-                  uploads={uploads}
-                  discordOptions={discordOptions}
-                />
+                {previewOpen && (
+                  <MessagePreview
+                    flow={selectedFlow}
+                    bot={bot}
+                    uploads={uploads}
+                    discordOptions={discordOptions}
+                  />
+                )}
               </div>
             ) : (
               <div className="commands-empty">
                 <div className="commands-empty-icon"><Terminal size={26} /></div>
                 <h1>Want to create a command, {nickname}?</h1>
-                <p>Pick how this bot should react. You can add more slash commands, keyword replies, and welcome messages at any time.</p>
+                <p>Pick how this bot should react. Add slash commands, keyword replies, welcome messages, reactions, buttons, and more at any time.</p>
                 <div className="commands-empty-actions">
                   <button type="button" className="btn btn-primary" onClick={() => handleAddFlow('command')}>
                     <Terminal size={16} /> Slash command
@@ -826,7 +887,7 @@ export default function Builder() {
             <span className="save-bar-text">You have unsaved changes.</span>
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn btn-primary btn-sm${saving ? ' is-busy' : ''}`}
               onClick={handleSave}
               disabled={saving || Boolean(actionBusy) || uploading > 0}
             >
@@ -850,7 +911,7 @@ export default function Builder() {
           </p>
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setDeleteOpen(false)} disabled={deleting}>Cancel</button>
-            <button type="button" className="btn btn-danger" onClick={handleDeleteBot} disabled={deleting}>
+            <button type="button" className={`btn btn-danger${deleting ? ' is-busy' : ''}`} onClick={handleDeleteBot} disabled={deleting}>
               {deleting ? <><span className="spinner spinner-sm" /> Deleting…</> : <><Trash2 size={16} /> Delete bot</>}
             </button>
           </div>

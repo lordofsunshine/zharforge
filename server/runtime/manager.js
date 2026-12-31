@@ -13,7 +13,7 @@ import {
 } from '../bots/repository.js';
 import { decryptToken } from '../security.js';
 import { config } from '../config.js';
-import { recordMetrics } from '../analytics/repository.js';
+import { recordGuilds, recordMetrics } from '../analytics/repository.js';
 
 const runtimeDir = path.dirname(fileURLToPath(import.meta.url));
 const runnerPath = path.join(runtimeDir, 'runner.js');
@@ -68,17 +68,31 @@ export function restrictedRunRemainingMs(startedAt, now = Date.now(), limitMs = 
 
 function childEnvironment() {
   const allowed = ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE'];
-  return Object.fromEntries(allowed.filter((key) => process.env[key]).map((key) => [key, process.env[key]]).concat([['NODE_ENV', 'production']]));
+  return Object.fromEntries(
+    allowed
+      .filter((key) => process.env[key])
+      .map((key) => [key, process.env[key]])
+      .concat([['NODE_ENV', 'production'], ['ZHARFORGE_BOT_CHILD', '1']])
+  );
 }
 
 export class RuntimeManager {
   constructor() {
     this.processes = new Map();
+    this.processOwners = new Map();
     this.states = new Map();
     this.locks = new Map();
     this.runTimers = new Map();
     this.retryTimers = new Map();
     this.retryAttempts = new Map();
+  }
+
+  userProcessCount(userId) {
+    let count = 0;
+    for (const id of this.processes.keys()) {
+      if (this.processOwners.get(id) === userId) count += 1;
+    }
+    return count;
   }
 
   enqueue(botId, operation) {
@@ -147,17 +161,23 @@ export class RuntimeManager {
     if (!row) return this.snapshot(botId);
     if (resume && row.desired_running !== 1) return this.snapshot(botId);
 
-    if (!this.processes.has(botId) && this.processes.size >= config.maxBotProcesses) {
-      const message = `The host has reached its limit of ${config.maxBotProcesses} active bot processes.`;
-      const state = current || createState();
-      state.status = 'error';
-      state.error = message;
-      this.states.set(botId, state);
-      pushLog(state, 'error', message);
-      setBotLastError(botId, message);
-      if (!resume) setDesiredRunning(botId, 0);
-      else this.scheduleRestart(botId, message);
-      return this.snapshot(botId);
+    if (!this.processes.has(botId)) {
+      const hostLimit = this.processes.size >= config.maxBotProcesses;
+      const userLimit = this.userProcessCount(row.user_id) >= config.maxBotProcessesPerUser;
+      if (hostLimit || userLimit) {
+        const message = hostLimit
+          ? `The host has reached its limit of ${config.maxBotProcesses} active bot processes.`
+          : `You have reached the limit of ${config.maxBotProcessesPerUser} active bot processes. Stop another bot before starting this one.`;
+        const state = current || createState();
+        state.status = 'error';
+        state.error = message;
+        this.states.set(botId, state);
+        pushLog(state, 'error', message);
+        setBotLastError(botId, message);
+        if (!resume) setDesiredRunning(botId, 0);
+        else this.scheduleRestart(botId, message);
+        return this.snapshot(botId);
+      }
     }
 
     if (!resume) {
@@ -228,6 +248,7 @@ export class RuntimeManager {
     }
 
     this.processes.set(botId, child);
+    this.processOwners.set(botId, row.user_id);
     let settled = false;
     let timer;
 
@@ -270,6 +291,15 @@ export class RuntimeManager {
         if (Number.isFinite(message.ping) && message.ping >= 0) state.ping = Math.round(message.ping);
         return;
       }
+      if (message.type === 'guilds') {
+        if (state.status === 'stopping' || state.status === 'stopped') return;
+        try {
+          recordGuilds(botId, message.guilds);
+        } catch (error) {
+          pushLog(state, 'warn', `Could not save server list: ${error?.message || 'unknown error'}`);
+        }
+        return;
+      }
       if (message.type === 'resources') {
         state.cpuPercent = Number.isFinite(message.cpuPercent) ? Math.max(0, Math.min(100, message.cpuPercent)) : 0;
         state.memoryRss = Number.isSafeInteger(message.memoryRss) ? Math.max(0, message.memoryRss) : 0;
@@ -300,7 +330,6 @@ export class RuntimeManager {
         state.lastReportAt = Date.now();
         state.ping = null;
         markBotStarted(botId, state.startedAt);
-        this.retryAttempts.delete(botId);
         this.clearRetryTimer(botId);
         this.scheduleRestrictedStop(botId, child, state);
         pushLog(state, 'success', 'Bot is running.');
@@ -341,7 +370,10 @@ export class RuntimeManager {
     });
 
     child.on('exit', (code, signal) => {
-      if (this.processes.get(botId) === child) this.processes.delete(botId);
+      if (this.processes.get(botId) === child) {
+        this.processes.delete(botId);
+        this.processOwners.delete(botId);
+      }
       this.clearRunTimer(botId);
       state.ping = null;
       state.lastReportAt = null;
@@ -402,7 +434,10 @@ export class RuntimeManager {
   }
 
   markError(botId, state, message) {
-    if (this.processes.has(botId)) this.processes.delete(botId);
+    if (this.processes.has(botId)) {
+      this.processes.delete(botId);
+      this.processOwners.delete(botId);
+    }
     state.status = 'error';
     state.error = message;
     state.ping = null;
@@ -537,7 +572,10 @@ export class RuntimeManager {
       }
     });
 
-    if (this.processes.get(botId) === child) this.processes.delete(botId);
+    if (this.processes.get(botId) === child) {
+      this.processes.delete(botId);
+      this.processOwners.delete(botId);
+    }
     if (state) {
       state.status = 'stopped';
       state.error = null;
@@ -597,6 +635,7 @@ export class RuntimeManager {
     this.clearRetryTimer(botId);
     this.retryAttempts.delete(botId);
     this.states.delete(botId);
+    this.processOwners.delete(botId);
   }
 }
 

@@ -7,12 +7,10 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
-import { authRoutes } from './auth.js';
+import { authRoutes, sessionKeyForToken } from './auth.js';
 import { botRoutes } from './routes/bots.js';
 import { HttpError } from './errors.js';
-import { hashSession } from './security.js';
 
 const BODY_LIMIT = 1024 * 1024;
 const RATE_LIMIT_WINDOW = '1 minute';
@@ -151,27 +149,64 @@ function registerErrorHandling(app) {
   });
 }
 
-async function registerStaticFiles(app) {
-  await app.register(fastifyStatic, {
-    root: config.distDir,
-    serve: false
-  });
-  if (fs.existsSync(path.join(config.distDir, 'assets'))) {
-    await app.register(fastifyStatic, {
-      root: path.join(config.distDir, 'assets'),
-      prefix: '/assets/',
-      decorateReply: false,
-      index: false,
-      maxAge: '1y',
-      immutable: true
-    });
-  }
+const STATIC_TYPES = new Map([
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.map', 'application/json; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.gif', 'image/gif'],
+  ['.webp', 'image/webp'],
+  ['.ico', 'image/x-icon'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2']
+]);
 
-  app.get('/favicon.svg', (request, reply) => (
-    reply.sendFile('favicon.svg', { maxAge: '1d', immutable: false })
+async function sendStaticFile(reply, root, relative, cacheControl) {
+  const segments = String(relative || '').split(/[\\/]+/);
+  if (!relative || relative.includes('\0') || segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+    return reply.code(404).send({ error: 'Not found.' });
+  }
+  const target = path.resolve(root, relative);
+  if (!target.startsWith(`${path.resolve(root)}${path.sep}`)) {
+    return reply.code(404).send({ error: 'Not found.' });
+  }
+  let data;
+  try {
+    data = await fs.promises.readFile(target);
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'EISDIR') {
+      return reply.code(404).send({ error: 'Not found.' });
+    }
+    throw error;
+  }
+  const extension = path.extname(target).toLowerCase();
+  reply.header('Content-Type', STATIC_TYPES.get(extension) || 'application/octet-stream');
+  reply.header('Cache-Control', cacheControl);
+  reply.header('X-Content-Type-Options', 'nosniff');
+  return reply.send(data);
+}
+
+async function registerStaticFiles(app) {
+  const assetsDir = path.join(config.distDir, 'assets');
+  app.get('/assets/*', async (request, reply) => {
+    let relative;
+    try {
+      relative = decodeURIComponent(request.params['*'] || '');
+    } catch {
+      return reply.code(404).send({ error: 'Not found.' });
+    }
+    return sendStaticFile(reply, assetsDir, relative, 'public, max-age=31536000, immutable');
+  });
+  app.get('/favicon.svg', async (request, reply) => (
+    sendStaticFile(reply, config.distDir, 'favicon.svg', 'public, max-age=86400')
   ));
-  app.get('/og-image.png', (request, reply) => (
-    reply.sendFile('og-image.png', { maxAge: '1d', immutable: false })
+  app.get('/og-image.png', async (request, reply) => (
+    sendStaticFile(reply, config.distDir, 'og-image.png', 'public, max-age=86400')
   ));
 }
 
@@ -248,9 +283,10 @@ export async function createApp() {
     global: true,
     max: RATE_LIMIT_MAX,
     timeWindow: RATE_LIMIT_WINDOW,
-    keyGenerator: (request) => request.cookies?.rf_session
-      ? `session:${hashSession(request.cookies.rf_session)}`
-      : `ip:${request.ip}`,
+    keyGenerator: (request) => {
+      const session = sessionKeyForToken(request.cookies?.rf_session);
+      return session ? `session:${session}` : `ip:${request.ip}`;
+    },
     errorResponseBuilder: (request, context) => {
       const error = new Error(`Too many requests. Try again in ${context.after}.`);
       error.statusCode = 429;

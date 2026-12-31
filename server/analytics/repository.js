@@ -36,6 +36,23 @@ const statements = {
     FROM bot_metric_hours
     WHERE bot_id = ? AND hour >= ?
     ORDER BY hour ASC
+  `),
+  listGuilds: db.prepare(`
+    SELECT guild_id, name, icon, member_count, joined_at
+    FROM bot_guilds
+    WHERE bot_id = ?
+    ORDER BY joined_at DESC, name COLLATE NOCASE ASC
+  `),
+  clearGuilds: db.prepare('DELETE FROM bot_guilds WHERE bot_id = ?'),
+  insertGuild: db.prepare(`
+    INSERT INTO bot_guilds (bot_id, guild_id, name, icon, member_count, joined_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(bot_id, guild_id) DO UPDATE SET
+      name = excluded.name,
+      icon = excluded.icon,
+      member_count = excluded.member_count,
+      joined_at = excluded.joined_at,
+      updated_at = excluded.updated_at
   `)
 };
 
@@ -186,6 +203,31 @@ function formatHourLabel(ms) {
   return `${month} ${day}, ${hours}:00 UTC`;
 }
 
+export function recordGuilds(botId, guilds) {
+  if (!Array.isArray(guilds)) return;
+  const now = Date.now();
+  const rows = [];
+  const seen = new Set();
+  for (const raw of guilds.slice(0, 500)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw.id || '');
+    if (!/^\d{17,20}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const name = String(raw.name || 'Server').trim().slice(0, 100) || 'Server';
+    const icon = raw.icon ? String(raw.icon).slice(0, 128) : null;
+    const memberCount = Number.isFinite(Number(raw.memberCount)) ? Math.max(0, Math.floor(Number(raw.memberCount))) : 0;
+    const joinedRaw = Date.parse(raw.joinedAt || '');
+    const joinedAt = Number.isFinite(joinedRaw) ? joinedRaw : now;
+    rows.push([id, name, icon, memberCount, joinedAt]);
+  }
+  runTransaction(() => {
+    statements.clearGuilds.run(botId);
+    for (const [id, name, icon, memberCount, joinedAt] of rows) {
+      statements.insertGuild.run(botId, id, name, icon, memberCount, joinedAt, now);
+    }
+  });
+}
+
 export function getBotAnalytics(botId, runtime) {
   flushMetricsQueue();
   const now = Date.now();
@@ -224,6 +266,16 @@ export function getBotAnalytics(botId, runtime) {
     });
   }
 
+  const guildRows = statements.listGuilds.all(botId);
+  const recentServers = guildRows.slice(0, 5).map((row) => ({
+    id: row.guild_id,
+    name: row.name,
+    icon: row.icon,
+    iconUrl: row.icon ? `https://cdn.discordapp.com/icons/${row.guild_id}/${row.icon}.png?size=128` : null,
+    memberCount: row.member_count || 0,
+    joinedAt: row.joined_at ? new Date(row.joined_at).toISOString() : null
+  }));
+
   return {
     uptimeSeconds,
     liveUptimeSeconds: uptimeSeconds + sinceLastReport,
@@ -232,6 +284,11 @@ export function getBotAnalytics(botId, runtime) {
     commandsTotal,
     commands,
     hourly,
+    servers: {
+      total: guildRows.length,
+      totalMembers: guildRows.reduce((sum, row) => sum + (row.member_count || 0), 0),
+      recent: recentServers
+    },
     retentionHours: RETENTION_HOURS,
     updatedAt: totalRow?.updated_at ? new Date(totalRow.updated_at).toISOString() : null
   };

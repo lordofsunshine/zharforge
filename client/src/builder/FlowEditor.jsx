@@ -1,25 +1,42 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Ban,
+  ChevronDown,
+  Clock,
+  Coins,
+  Gift,
   Hash,
+  Lightbulb,
+  ListChecks,
+  ListFilter,
   MessageSquareText,
+  MessagesSquare,
+  MousePointerClick,
   Plus,
+  ShieldCheck,
   Smile,
+  Sparkles,
   Terminal,
+  TextCursorInput,
+  Timer,
   Trash2,
   UserMinus,
   UserPlus,
-  UserX
+  UserX,
+  Variable,
+  Volume2
 } from 'lucide-react';
 import { ActionCard } from './ActionCard.jsx';
 import { TriggerCard } from './TriggerCard.jsx';
 import {
+  ACTION_GROUPS,
   ACTION_OPTIONS,
   MAX_ATTACHMENTS,
   MAX_FILE_BYTES,
   createAction
 } from './constants.js';
 import { uploadFile } from '../lib/api.js';
+import { settleBusy } from '../lib/useBusy.js';
 import { triggerSummary } from '../lib/utils.js';
 
 const ACTION_ICONS = {
@@ -28,14 +45,42 @@ const ACTION_ICONS = {
   add_role: UserPlus,
   remove_role: UserMinus,
   kick_member: UserX,
-  ban_member: Ban
+  ban_member: Ban,
+  set_variable: Variable,
+  add_xp: Sparkles,
+  add_balance: Coins,
+  temp_role: Timer,
+  timeout_member: Clock,
+  temp_channel: Volume2,
+  send_poll: ListChecks,
+  start_giveaway: Gift,
+  send_suggestion: Lightbulb,
+  show_modal: TextCursorInput
 };
 
 const TRIGGER_ICONS = {
   command: Terminal,
   keyword: Hash,
-  welcome: UserPlus
+  welcome: UserPlus,
+  leave: UserMinus,
+  reaction: Smile,
+  button: MousePointerClick,
+  select: ListFilter,
+  modal: TextCursorInput,
+  role: ShieldCheck,
+  thread: MessagesSquare,
+  voice: Volume2
 };
+
+const ACTION_BY_TYPE = Object.fromEntries(ACTION_OPTIONS.map((option) => [option.type, option]));
+
+function flowSubtitle(flow) {
+  const type = flow.trigger.type;
+  const summary = triggerSummary(flow);
+  if (type === 'command') return `Runs on ${summary}`;
+  if (type === 'keyword') return `Runs when a message matches ${summary}`;
+  return `Runs on ${summary.charAt(0).toLowerCase()}${summary.slice(1)}`;
+}
 
 export function FlowEditor({
   flow,
@@ -109,6 +154,7 @@ export function FlowEditor({
     if (files.length === 0) return;
     const target = flow.actions.find((action) => action.id === actionId);
     let count = target?.attachments?.length || 0;
+    const batchStartedAt = performance.now();
 
     for (const file of files) {
       if (count >= MAX_ATTACHMENTS) {
@@ -130,6 +176,7 @@ export function FlowEditor({
 
       try {
         const data = await uploadFile(botId, file);
+        await settleBusy(batchStartedAt);
         count += 1;
         if (aliveRef.current) onUploaded(data.upload);
         updateAction(actionId, (action) => (
@@ -138,6 +185,7 @@ export function FlowEditor({
             : { ...action, attachments: [...action.attachments, data.upload.id].slice(0, MAX_ATTACHMENTS) }
         ));
       } catch (error) {
+        await settleBusy(batchStartedAt);
         if (aliveRef.current) {
           push(error.message || `Could not upload "${file.name}".`, 'error');
         }
@@ -173,9 +221,7 @@ export function FlowEditor({
               aria-label="Flow name"
             />
           </div>
-          <div className="flow-subtitle">
-            {flow.trigger.type === 'welcome' ? 'Runs when a new member joins' : `${flow.trigger.type === 'command' ? 'Runs on' : 'Runs when a message matches'} ${triggerSummary(flow)}`}
-          </div>
+          <div className="flow-subtitle">{flowSubtitle(flow)}</div>
         </div>
 
         <div className="flow-head-actions">
@@ -238,6 +284,7 @@ export function FlowEditor({
       <TriggerCard
         flow={flow}
         usedCommandNames={usedCommandNames}
+        discordOptions={discordOptions}
         onChange={(nextFlow) => onFlowChange(nextFlow)}
       />
 
@@ -279,14 +326,15 @@ export function FlowEditor({
       <div className="action-palette">
         <div className="action-palette-label"><Plus size={16} /> Add action</div>
         <div className="action-palette-grid">
-          {ACTION_OPTIONS.map((option) => {
-            const Icon = ACTION_ICONS[option.type];
+          {ACTION_GROUPS[0].types.map((type) => {
+            const option = ACTION_BY_TYPE[type];
+            const Icon = ACTION_ICONS[type];
             return (
               <button
-                key={option.type}
+                key={type}
                 type="button"
                 className="palette-btn"
-                onClick={() => addAction(option.type)}
+                onClick={() => addAction(type)}
               >
                 <span className="palette-icon"><Icon size={18} /></span>
                 <span>
@@ -298,6 +346,35 @@ export function FlowEditor({
             );
           })}
         </div>
+        {ACTION_GROUPS.slice(1).map((group) => (
+          <details key={group.id} className="action-palette-more">
+            <summary>
+              <span><span className="action-palette-more-label">{group.label}</span><span className="action-palette-more-count">{group.types.length}</span></span>
+              <ChevronDown size={16} />
+            </summary>
+            <div className="action-palette-grid action-palette-more-grid">
+              {group.types.map((type) => {
+                const option = ACTION_BY_TYPE[type];
+                const Icon = ACTION_ICONS[type];
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    className="palette-btn palette-btn-more"
+                    onClick={() => addAction(type)}
+                  >
+                    <span className="palette-icon"><Icon size={18} /></span>
+                    <span>
+                      <strong>{option.label}</strong>
+                      <small>{option.hint}</small>
+                    </span>
+                    <Plus size={16} className="palette-plus" />
+                  </button>
+                );
+              })}
+            </div>
+          </details>
+        ))}
       </div>
     </div>
   );

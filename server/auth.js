@@ -53,6 +53,14 @@ function findUserBySession(token) {
   return findUserBySessionStmt.get(hashSession(token), Date.now()) || null;
 }
 
+export function sessionKeyForToken(token) {
+  if (!token) return null;
+  const row = findUserBySession(token);
+  if (!row) return null;
+  if (config.allowedDiscordUserIds.length > 0 && !config.allowedDiscordUserIds.includes(row.id)) return null;
+  return hashSession(token);
+}
+
 function createSession(userId) {
   const token = randomToken(32);
   const now = Date.now();

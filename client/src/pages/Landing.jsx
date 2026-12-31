@@ -182,7 +182,7 @@ export default function Landing() {
     <div className="landing">
       <header className="landing-nav">
         <div className="landing-nav-inner">
-          <Link to="/" className="landing-brand" aria-label="Zharforge home">
+          <Link to="/" viewTransition className="landing-brand" aria-label="Zharforge home">
             <Logo />
           </Link>
           <nav className="landing-links" aria-label="Main navigation">
@@ -190,7 +190,7 @@ export default function Landing() {
             <a href="#how-it-works">How it works</a>
           </nav>
           {signedIn ? (
-            <Link to="/app" className="btn btn-secondary btn-sm">Open dashboard <ArrowRight size={15} /></Link>
+            <Link to="/app" viewTransition className="btn btn-secondary btn-sm">Open dashboard <ArrowRight size={15} /></Link>
           ) : (
             <a href="/api/auth/login" className="btn btn-secondary btn-sm"><DiscordIcon size={16} /> Sign in</a>
           )}

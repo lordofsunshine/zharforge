@@ -12,6 +12,7 @@ import {
   Hash,
   Image as ImageIcon,
   LayoutTemplate,
+  ListFilter,
   Loader2,
   Mail,
   MessageSquareText,
@@ -26,12 +27,16 @@ import {
   BUTTON_ACTION_LABELS,
   BUTTON_ACTION_OPTIONS,
   BUTTON_STYLES,
+  EXTRA_VARIABLES,
   MAX_ATTACHMENTS,
   MAX_BUTTONS,
+  MAX_SELECT_OPTIONS,
   VARIABLES,
-  createButton
+  createButton,
+  createSelectOption
 } from './constants.js';
 import { fileKind, formatBytes } from '../lib/utils.js';
+import { MemberActionFields } from './MemberActionFields.jsx';
 
 const FILE_ICONS = {
   image: ImageIcon,
@@ -102,14 +107,19 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
     message: true,
     embed: Boolean(action.embed?.enabled),
     files: Boolean(uploading),
-    buttons: true
+    buttons: true,
+    select: Boolean(action.select?.enabled)
   }));
   const embed = action.embed;
   const attachments = action.attachments || [];
   const buttons = action.buttons || [];
+  const select = action.select || { enabled: false, placeholder: '', minValues: 1, maxValues: 1, options: [] };
+  const selectOptions = Array.isArray(select.options) ? select.options : [];
   const atLimit = attachments.length >= MAX_ATTACHMENTS;
   const dropDisabled = uploading || atLimit;
   const buttonLimit = buttons.length >= MAX_BUTTONS;
+  const selectLimit = selectOptions.length >= MAX_SELECT_OPTIONS;
+  const textChannels = (discordOptions?.channels || []).filter((channel) => channel.type !== 2);
 
   useEffect(() => {
     if (uploading) {
@@ -172,6 +182,50 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
     });
   };
 
+  const patchSelect = (patch) => {
+    onPatch({ select: { ...select, ...patch } });
+  };
+
+  const toggleSelect = () => {
+    const enabled = !select.enabled;
+    const options = enabled && selectOptions.length === 0
+      ? [{ label: 'Option 1', value: 'option-1', description: '' }]
+      : selectOptions;
+    patchSelect({
+      enabled,
+      placeholder: select.placeholder || 'Choose an option',
+      minValues: options.length ? Math.min(Number(select.minValues) || 1, options.length) : 1,
+      maxValues: options.length ? Math.min(Math.max(Number(select.maxValues) || 1, 1), options.length) : 1,
+      options
+    });
+    setOpenSections((previous) => ({ ...previous, select: enabled }));
+  };
+
+  const addSelectOption = () => {
+    if (selectLimit) return;
+    const option = createSelectOption(`Option ${selectOptions.length + 1}`);
+    option.value = `option-${selectOptions.length + 1}`;
+    patchSelect({ options: [...selectOptions, option] });
+    setOpenSections((previous) => ({ ...previous, select: true }));
+  };
+
+  const updateSelectOption = (index, patch) => {
+    patchSelect({
+      options: selectOptions.map((option, optionIndex) => (
+        optionIndex === index ? { ...option, ...patch } : option
+      ))
+    });
+  };
+
+  const removeSelectOption = (index) => {
+    const options = selectOptions.filter((_, optionIndex) => optionIndex !== index);
+    patchSelect({
+      options,
+      minValues: options.length ? Math.min(Number(select.minValues) || 0, options.length) : 1,
+      maxValues: options.length ? Math.min(Math.max(Number(select.maxValues) || 1, 1), options.length) : 1
+    });
+  };
+
   const patchEmbed = (patch) => {
     onPatch({ embed: { ...embed, ...patch } });
   };
@@ -206,6 +260,9 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
   const attachmentNames = attachments.map((uploadId) => uploads[uploadId]?.filename || 'Missing file');
   const filesSummary = attachmentNames.length ? attachmentNames.join(', ') : 'No files';
   const buttonsSummary = buttons.length ? buttons.map((button) => button.label || 'Untitled').join(', ') : 'No buttons';
+  const selectSummary = select.enabled
+    ? `${selectOptions.length} ${selectOptions.length === 1 ? 'option' : 'options'}`
+    : 'Off';
 
   return (
     <div className="send-fields">
@@ -236,15 +293,15 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
         {action.destination === 'channel' && (
           <div className="send-channel-row">
             <span className="send-inline-label">Channel</span>
-            {discordOptions?.channels?.length > 0 && (
+            {textChannels.length > 0 && (
               <select
                 className="select send-channel-select"
                 aria-label="Channel from the test server"
-                value={discordOptions.channels.some((channel) => channel.id === action.channelId) ? action.channelId : ''}
+                value={textChannels.some((channel) => channel.id === action.channelId) ? action.channelId : ''}
                 onChange={(event) => onPatch({ channelId: event.target.value })}
               >
                 <option value="">Choose a channel from the test server</option>
-                {discordOptions.channels.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}
+                {textChannels.map((channel) => <option key={channel.id} value={channel.id}>#{channel.name}</option>)}
               </select>
             )}
             <input
@@ -285,7 +342,7 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
         />
         <div className="send-message-foot">
           <div className="send-variables" aria-label="Insert variable">
-            {VARIABLES.map((variable) => (
+            {[...VARIABLES, ...EXTRA_VARIABLES].map((variable) => (
               <button
                 key={variable.token}
                 type="button"
@@ -414,10 +471,11 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
       >
         <div className="send-files-grid">
           <div
-            className={`send-dropzone${dragOver ? ' dragging' : ''}${dropDisabled ? ' disabled' : ''}`}
+            className={`send-dropzone${dragOver ? ' dragging' : ''}${dropDisabled ? ' disabled' : ''}${uploading ? ' is-busy' : ''}`}
             role="button"
             tabIndex={dropDisabled ? -1 : 0}
             aria-disabled={dropDisabled}
+            aria-busy={uploading || undefined}
             title="Images, video, audio, PDFs, archives and more. Up to 10 MB each, max 5."
             onClick={() => !dropDisabled && fileInputRef.current?.click()}
             onKeyDown={(event) => {
@@ -598,6 +656,15 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
                           </select>
                         </label>
 
+                        {(isRoleAction || isKickOrBan) && (
+                          <MemberActionFields
+                            action={button}
+                            onPatch={(patch) => updateButton(buttonIndex, patch)}
+                            discordOptions={discordOptions}
+                            idPrefix="button"
+                          />
+                        )}
+
                         {isRoleAction && (
                           <>
                             {discordOptions?.roles?.length > 0 && (
@@ -661,8 +728,8 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
                             )}
                             <span className="send-hint send-action-hint">
                               {isBan
-                                ? 'The bot needs Ban Members, and its role must be above the clicking member. Server owners and the bot itself cannot be banned.'
-                                : 'The bot needs Kick Members, and its role must be above the clicking member. Server owners and the bot itself cannot be kicked.'}
+                                ? 'The bot needs Ban Members, and its role must be above the target member. Server owners and the bot itself cannot be banned.'
+                                : 'The bot needs Kick Members, and its role must be above the target member. Server owners and the bot itself cannot be kicked.'}
                             </span>
                           </>
                         )}
@@ -680,7 +747,7 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
                           />
                         </label>
                         {clickAction !== 'reply' && (
-                          <span className="send-hint send-action-hint">Runs for the user who clicks the button. Anyone who can see the message can click it.</span>
+                          <span className="send-hint send-action-hint">Runs when a member clicks the button. Leave Target user empty to act on the clicking member, or set a role check to limit who can use it.</span>
                         )}
                         <label className="send-check">
                           <input
@@ -730,6 +797,149 @@ export function SendMessageFields({ action, uploads, onPatch, onFiles, onRemoveA
             <Plus size={14} /> Add button
           </button>
           <span className="send-limit">{buttons.length} of {MAX_BUTTONS}</span>
+        </div>
+      </Section>
+
+      <Section
+        title="Select menu"
+        icon={ListFilter}
+        summary={selectSummary}
+        open={openSections.select}
+        onToggle={() => toggleSection('select')}
+        className={select.enabled ? '' : 'embed-off'}
+        aside={(
+          <button
+            type="button"
+            role="switch"
+            aria-checked={select.enabled}
+            aria-label="Enable select menu"
+            className={`switch send-section-switch${select.enabled ? ' on' : ''}`}
+            onClick={toggleSelect}
+          >
+            <span />
+          </button>
+        )}
+      >
+        <div className="send-select-editor">
+          <div className="send-select-top">
+            <label className="send-field" htmlFor={`select-placeholder-${action.id}`}>
+              <span>Placeholder</span>
+              <input
+                id={`select-placeholder-${action.id}`}
+                className="input"
+                type="text"
+                value={select.placeholder || ''}
+                onChange={(event) => patchSelect({ placeholder: event.target.value.slice(0, 150) })}
+                placeholder="Choose an option"
+                maxLength={150}
+                autoComplete="off"
+              />
+            </label>
+            <label className="send-field send-select-limit" htmlFor={`select-min-${action.id}`}>
+              <span>Min</span>
+              <input
+                id={`select-min-${action.id}`}
+                className="input"
+                type="number"
+                min="0"
+                max={Math.max(1, selectOptions.length)}
+                step="1"
+                value={select.minValues ?? 1}
+                onChange={(event) => {
+                  const raw = Number(event.target.value);
+                  const minValues = Number.isFinite(raw) ? Math.min(selectOptions.length, Math.max(0, Math.round(raw))) : 0;
+                  const maxValues = Math.max(minValues || 1, Number(select.maxValues) || 1);
+                  patchSelect({ minValues, maxValues: Math.min(Math.max(1, selectOptions.length), maxValues) });
+                }}
+              />
+            </label>
+            <label className="send-field send-select-limit" htmlFor={`select-max-${action.id}`}>
+              <span>Max</span>
+              <input
+                id={`select-max-${action.id}`}
+                className="input"
+                type="number"
+                min="1"
+                max={Math.max(1, selectOptions.length)}
+                step="1"
+                value={select.maxValues ?? 1}
+                onChange={(event) => {
+                  const raw = Number(event.target.value);
+                  const maxValues = Number.isFinite(raw) ? Math.min(Math.max(1, selectOptions.length), Math.max(1, Math.round(raw))) : 1;
+                  patchSelect({ maxValues, minValues: Math.min(Number(select.minValues) || 0, maxValues) });
+                }}
+              />
+            </label>
+          </div>
+
+          <div className="send-select-options">
+            {selectOptions.map((option, index) => (
+              <div key={index} className="send-select-option">
+                <div className="send-select-option-head">
+                  <strong>Option {index + 1}</strong>
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn-sm icon-btn-danger"
+                    onClick={() => removeSelectOption(index)}
+                    title="Remove option"
+                    aria-label={`Remove option ${index + 1}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+                <div className="send-select-option-grid">
+                  <label className="send-field" htmlFor={`select-label-${action.id}-${index}`}>
+                    <span>Label</span>
+                    <input
+                      id={`select-label-${action.id}-${index}`}
+                      className="input"
+                      type="text"
+                      value={option.label || ''}
+                      onChange={(event) => updateSelectOption(index, { label: event.target.value.slice(0, 100) })}
+                      placeholder="Option label"
+                      maxLength={100}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <label className="send-field" htmlFor={`select-value-${action.id}-${index}`}>
+                    <span>Value</span>
+                    <input
+                      id={`select-value-${action.id}-${index}`}
+                      className="input input-mono"
+                      type="text"
+                      value={option.value || ''}
+                      onChange={(event) => updateSelectOption(index, { value: event.target.value.slice(0, 100) })}
+                      placeholder="value"
+                      maxLength={100}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  </label>
+                </div>
+                <label className="send-field" htmlFor={`select-description-${action.id}-${index}`}>
+                  <span>Description (optional)</span>
+                  <input
+                    id={`select-description-${action.id}-${index}`}
+                    className="input"
+                    type="text"
+                    value={option.description || ''}
+                    onChange={(event) => updateSelectOption(index, { description: event.target.value.slice(0, 100) })}
+                    placeholder="Shown under the option label"
+                    maxLength={100}
+                    autoComplete="off"
+                  />
+                </label>
+              </div>
+            ))}
+          </div>
+
+          <div className="send-buttons-foot">
+            <button type="button" className="send-add-button" onClick={addSelectOption} disabled={selectLimit}>
+              <Plus size={14} /> Add option
+            </button>
+            <span className="send-limit">{selectOptions.length} of {MAX_SELECT_OPTIONS}</span>
+          </div>
+          <span className="send-hint send-action-hint">When a member chooses an option, the flow with the Select menu trigger runs. Use {'{values}'} in its messages to show the selected values. Select menus cannot share a message row with buttons.</span>
         </div>
       </Section>
     </div>

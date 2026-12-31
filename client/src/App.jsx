@@ -1,10 +1,19 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy, useLayoutEffect, useMemo } from 'react';
+import {
+  Navigate,
+  Outlet,
+  RouterProvider,
+  createBrowserRouter,
+  useLocation,
+  useNavigationType
+} from 'react-router-dom';
 import { Logo } from './components/Logo.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import Landing from './pages/Landing.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Builder from './pages/Builder.jsx';
-import Docs from './pages/Docs.jsx';
+
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Builder = lazy(() => import('./pages/Builder.jsx'));
+const Docs = lazy(() => import('./pages/Docs.jsx'));
 
 function FullPageLoader() {
   return (
@@ -18,18 +27,46 @@ function FullPageLoader() {
 function RequireAuth({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <FullPageLoader />;
-  if (!user) return <Navigate to="/?auth_error=login_required" replace />;
+  if (!user) return <Navigate to="/?auth_error=login_required" replace viewTransition />;
   return children;
 }
 
-export default function App() {
+function RouteTransition() {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+
+  useLayoutEffect(() => {
+    if (!location.hash) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
+  }, [location.pathname, location.hash]);
+
   return (
-    <Routes>
-      <Route path="/" element={<Landing />} />
-      <Route path="/docs" element={<Docs />} />
-      <Route path="/app" element={<RequireAuth><Dashboard /></RequireAuth>} />
-      <Route path="/app/bots/:id" element={<RequireAuth><Builder /></RequireAuth>} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <div
+      key={location.pathname}
+      className={`page-transition${navigationType === 'POP' ? ' page-transition-pop' : ''}`}
+    >
+      <Suspense fallback={<FullPageLoader />}>
+        <Outlet />
+      </Suspense>
+    </div>
   );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <RouteTransition />,
+    children: [
+      { path: '/', element: <Landing /> },
+      { path: '/docs', element: <Docs /> },
+      { path: '/app', element: <RequireAuth><Dashboard /></RequireAuth> },
+      { path: '/app/bots/:id', element: <RequireAuth><Builder /></RequireAuth> },
+      { path: '*', element: <Navigate to="/" replace viewTransition /> }
+    ]
+  }
+]);
+
+export default function App() {
+  const routes = useMemo(() => router, []);
+  return <RouterProvider router={routes} />;
 }

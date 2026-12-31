@@ -4,6 +4,7 @@ import { config } from './config.js';
 
 const db = new DatabaseSync(path.join(config.dataDir, 'app.db'));
 
+db.exec('PRAGMA busy_timeout = 5000;');
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec(`
@@ -81,6 +82,38 @@ db.exec(`
   );
 
   CREATE INDEX IF NOT EXISTS idx_metric_hours_hour ON bot_metric_hours(hour);
+
+  CREATE TABLE IF NOT EXISTS bot_storage (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    scope TEXT NOT NULL,
+    scope_id TEXT NOT NULL,
+    var_key TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (bot_id, scope, scope_id, var_key)
+  );
+
+  CREATE TABLE IF NOT EXISTS bot_tasks (
+    id TEXT PRIMARY KEY,
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    due_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_bot_tasks_due ON bot_tasks(bot_id, due_at);
+
+  CREATE TABLE IF NOT EXISTS bot_guilds (
+    bot_id TEXT NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
+    guild_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    icon TEXT,
+    member_count INTEGER NOT NULL DEFAULT 0,
+    joined_at INTEGER,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (bot_id, guild_id)
+  );
 `);
 
 export default db;

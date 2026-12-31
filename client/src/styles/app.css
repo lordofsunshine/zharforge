@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: 258px minmax(0, 1fr);
   min-height: 100vh;
-  background: var(--bg);
+  background: radial-gradient(760px 420px at 88% -8%, rgba(255, 59, 63, 0.09), transparent 68%), var(--bg);
 }
 
 .app-sidebar {
@@ -282,11 +282,13 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel);
-  transition: border-color 0.2s ease;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .bot-card:hover {
   border-color: var(--border-strong);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
 }
 
 .bot-card-top {

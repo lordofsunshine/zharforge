@@ -62,13 +62,6 @@ export function formatClock(value) {
   return date.toLocaleTimeString('en-GB', { hour12: false });
 }
 
-export function triggerTypeLabel(type) {
-  if (type === 'command') return 'Slash command';
-  if (type === 'keyword') return 'Keyword';
-  if (type === 'welcome') return 'Welcome';
-  return 'Trigger';
-}
-
 export function triggerSummary(flow) {
   const trigger = flow?.trigger;
   if (!trigger) return '';
@@ -78,6 +71,25 @@ export function triggerSummary(flow) {
     return text.length > 22 ? `"${text.slice(0, 22)}…"` : `"${text}"`;
   }
   if (trigger.type === 'welcome') return 'New member joins';
+  if (trigger.type === 'leave') return 'Member leaves the server';
+  if (trigger.type === 'reaction') {
+    const emoji = trigger.reaction?.emoji || 'any emoji';
+    if (trigger.reaction?.action === 'add') return `Reaction added: ${emoji}`;
+    if (trigger.reaction?.action === 'remove') return `Reaction removed: ${emoji}`;
+    return `Reaction: ${emoji}`;
+  }
+  if (trigger.type === 'button') return trigger.button?.customId ? `ID ${trigger.button.customId}` : 'Any button';
+  if (trigger.type === 'select') return trigger.select?.customId ? `ID ${trigger.select.customId}` : 'Any select menu';
+  if (trigger.type === 'modal') return trigger.modal?.customId ? `ID ${trigger.modal.customId}` : 'Any modal';
+  if (trigger.type === 'role') {
+    const action = trigger.role?.action === 'add' ? 'Role added' : trigger.role?.action === 'remove' ? 'Role removed' : 'Role changed';
+    return trigger.role?.roleId ? `${action}: ${trigger.role.roleId}` : action;
+  }
+  if (trigger.type === 'thread') return 'New thread created';
+  if (trigger.type === 'voice') {
+    const action = trigger.voice?.action === 'leave' ? 'Voice leave' : trigger.voice?.action === 'move' ? 'Voice move' : trigger.voice?.action === 'both' ? 'Voice join or leave' : 'Voice join';
+    return trigger.voice?.channelId ? `${action}: ${trigger.voice.channelId}` : action;
+  }
   return '';
 }
 
@@ -88,9 +100,4 @@ export function fileKind(mime = '', filename = '') {
   if (mime.includes('pdf') || /\.pdf$/i.test(filename)) return 'pdf';
   if (mime.includes('zip') || /\.(zip|rar|7z)$/i.test(filename)) return 'archive';
   return 'file';
-}
-
-export function formatDate(value) {
-  if (!value) return '';
-  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }

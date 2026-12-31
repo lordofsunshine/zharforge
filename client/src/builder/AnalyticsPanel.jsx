@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, BarChart3, Clock, Gauge, RefreshCw, Terminal } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  ChevronRight,
+  Clock,
+  Gauge,
+  RefreshCw,
+  Server,
+  Terminal,
+  Users
+} from 'lucide-react';
 import { api } from '../lib/api.js';
+import { useBusy } from '../lib/useBusy.js';
 
 const numberFormat = new Intl.NumberFormat('en-US');
+
+const TABS = [
+  { id: 'overview', label: 'Overview', icon: Activity },
+  { id: 'commands', label: 'Commands', icon: Terminal },
+  { id: 'servers', label: 'Servers', icon: Server },
+  { id: 'latency', label: 'Latency', icon: Gauge }
+];
 
 function formatNumber(value) {
   return numberFormat.format(Number(value) || 0);
@@ -35,6 +53,13 @@ function fullLabel(ms) {
   });
 }
 
+function formatJoined(value) {
+  if (!value) return 'Unknown';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unknown';
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function PingChart({ points }) {
   const width = 600;
   const height = 180;
@@ -62,7 +87,7 @@ function PingChart({ points }) {
   });
   const polyline = coords.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
   const area = coords.length > 1
-    ? `${padX + (coords[0].x - padX).toFixed(1)},${height - padY} ${polyline} ${coords[coords.length - 1].x.toFixed(1)},${height - padY}`
+    ? `${coords[0].x.toFixed(1)},${height - padY} ${polyline} ${coords[coords.length - 1].x.toFixed(1)},${height - padY}`
     : '';
   return (
     <div className="analytics-ping-chart">
@@ -89,18 +114,34 @@ function PingChart({ points }) {
   );
 }
 
+function ServerAvatar({ server }) {
+  const [failed, setFailed] = useState(false);
+  const src = server.iconUrl || (server.icon && server.id ? `https://cdn.discordapp.com/icons/${server.id}/${server.icon}.png?size=128` : '');
+  const initial = (server.name || 'S').charAt(0).toUpperCase();
+  return (
+    <span className="analytics-server-avatar">
+      {src && !failed ? (
+        <img src={src} alt="" onError={() => setFailed(true)} />
+      ) : (
+        <span>{initial}</span>
+      )}
+    </span>
+  );
+}
+
 export function AnalyticsPanel({ botId, runtime }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [range, setRange] = useState(24);
-  const [refreshing, setRefreshing] = useState(false);
+  const [tab, setTab] = useState('overview');
+  const [refreshing, beginRefreshing, endRefreshing] = useBusy(false);
   const requestRef = useRef(0);
 
   const load = useCallback(async ({ silent = false } = {}) => {
     const requestId = requestRef.current + 1;
     requestRef.current = requestId;
-    if (!silent) setRefreshing(true);
+    const busy = !silent && beginRefreshing();
     try {
       const result = await api(`/api/bots/${botId}/analytics`);
       if (requestRef.current !== requestId) return;
@@ -112,10 +153,12 @@ export function AnalyticsPanel({ botId, runtime }) {
     } finally {
       if (requestRef.current === requestId) {
         setLoading(false);
-        setRefreshing(false);
+        if (busy) await endRefreshing();
+      } else if (busy) {
+        endRefreshing();
       }
     }
-  }, [botId]);
+  }, [botId, beginRefreshing, endRefreshing]);
 
   useEffect(() => {
     setLoading(true);
@@ -162,7 +205,7 @@ export function AnalyticsPanel({ botId, runtime }) {
           <strong>Analytics unavailable</strong>
           <p>{error}</p>
         </div>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => load()}>Try again</button>
+        <button type="button" className={`btn btn-secondary btn-sm${refreshing ? ' is-busy' : ''}`} onClick={() => load()} disabled={refreshing}>Try again</button>
       </div>
     );
   }
@@ -176,34 +219,142 @@ export function AnalyticsPanel({ botId, runtime }) {
     ? Math.round(pingValid.reduce((sum, point) => sum + point.averagePing, 0) / pingValid.length)
     : null;
   const currentPing = runtime?.status === 'running' ? data.currentPing : null;
+  const servers = data.servers || { total: 0, totalMembers: 0, recent: [] };
+  const recentServers = servers.recent || [];
+  const rangeLabel = `${range}h`;
+
+  const renderCommandActivity = () => (
+    <section className="analytics-card analytics-card-wide">
+      <header className="analytics-card-head">
+        <div>
+          <h2><BarChart3 size={16} /> Command activity</h2>
+          <p>Flows triggered per hour over the selected range.</p>
+        </div>
+        <span className="analytics-card-total">{formatNumber(rangeCommands)} total</span>
+      </header>
+      {rangeCommands === 0 ? (
+        <div className="analytics-empty">
+          <BarChart3 size={20} />
+          <span>No commands executed in this period yet.</span>
+        </div>
+      ) : (
+        <>
+          <div className="analytics-bars" role="img" aria-label={`Command activity for the last ${range} hours`}>
+            {visible.map((point) => {
+              const percent = point.commands > 0 ? Math.max(4, Math.round((point.commands / maxCommands) * 100)) : 0;
+              return (
+                <div className="analytics-bar-col" key={point.hour}>
+                  <div
+                    className={`analytics-bar${point.commands > 0 ? ' has-value' : ''}`}
+                    style={{ height: `${percent}%` }}
+                  >
+                    <span className="analytics-bar-tip">{`${fullLabel(point.hour)} · ${formatNumber(point.commands)} commands`}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="analytics-axis">
+            {axisPoints.map((point, index) => (
+              <span key={point.hour} className={index === 0 ? 'is-start' : index === axisPoints.length - 1 ? 'is-end' : undefined}>
+                {hourLabel(point.hour)}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+
+  const renderCommandBreakdown = (limit = 10) => (
+    <section className="analytics-card">
+      <header className="analytics-card-head">
+        <div>
+          <h2><Terminal size={16} /> Command breakdown</h2>
+          <p>Which commands and triggers ran most often.</p>
+        </div>
+        <span className="analytics-card-total">{formatNumber(data.commandsTotal)} all time</span>
+      </header>
+      {topCommands.length === 0 ? (
+        <div className="analytics-empty">
+          <Terminal size={20} />
+          <span>No command executions recorded yet. Run a slash command, keyword reply, or welcome flow in Discord.</span>
+        </div>
+      ) : (
+        <div className="analytics-breakdown">
+          {topCommands.slice(0, limit).map((item, index) => {
+            const share = data.commandsTotal > 0 ? Math.round((item.count / data.commandsTotal) * 100) : 0;
+            return (
+              <div className="analytics-breakdown-row" key={item.label} title={`${item.label}: ${formatNumber(item.count)} executions`}>
+                <div className="analytics-breakdown-top">
+                  <span className="analytics-breakdown-label">
+                    <span className={`analytics-rank${index === 0 ? ' is-top' : ''}`}>{index + 1}</span>
+                    <code>{item.label}</code>
+                  </span>
+                  <span className="analytics-breakdown-value">
+                    {formatNumber(item.count)} <small>{share}%</small>
+                  </span>
+                </div>
+                <div className="analytics-breakdown-track">
+                  <span style={{ width: `${Math.max(3, Math.round((item.count / maxCommandCount) * 100))}%` }} />
+                </div>
+              </div>
+            );
+          })}
+          {topCommands.length > limit && (
+            <p className="analytics-breakdown-more">Showing top {limit} of {topCommands.length} tracked commands.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
+  const renderServersList = (limit = recentServers.length) => (
+    <div className="analytics-server-list">
+      {recentServers.slice(0, limit).map((server) => (
+        <div className="analytics-server-row" key={server.id}>
+          <ServerAvatar server={server} />
+          <div className="analytics-server-main">
+            <strong>{server.name || 'Unnamed server'}</strong>
+            <span>Joined {formatJoined(server.joinedAt)}</span>
+          </div>
+          <span className="analytics-server-members">
+            <Users size={14} /> {formatNumber(server.memberCount)} <small>{Number(server.memberCount) === 1 ? 'member' : 'members'}</small>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="analytics">
       <div className="analytics-head">
         <div>
           <h1>Analytics</h1>
-          <p>Uptime, latency, and command usage for this bot.</p>
+          <p>Uptime, latency, command usage, and connected servers for this bot.</p>
         </div>
         <div className="analytics-head-actions">
-          <div className="analytics-range" role="group" aria-label="Time range">
-            <button
-              type="button"
-              className={`analytics-range-btn${range === 24 ? ' active' : ''}`}
-              onClick={() => setRange(24)}
-            >
-              24h
-            </button>
-            <button
-              type="button"
-              className={`analytics-range-btn${range === 48 ? ' active' : ''}`}
-              onClick={() => setRange(48)}
-            >
-              48h
-            </button>
-          </div>
+          {tab !== 'servers' && (
+            <div className="analytics-range" role="group" aria-label="Time range">
+              <button
+                type="button"
+                className={`analytics-range-btn${range === 24 ? ' active' : ''}`}
+                onClick={() => setRange(24)}
+              >
+                24h
+              </button>
+              <button
+                type="button"
+                className={`analytics-range-btn${range === 48 ? ' active' : ''}`}
+                onClick={() => setRange(48)}
+              >
+                48h
+              </button>
+            </div>
+          )}
           <button
             type="button"
-            className="icon-btn icon-btn-sm"
+            className={`icon-btn icon-btn-sm${refreshing ? ' is-busy' : ''}`}
             onClick={() => load()}
             disabled={refreshing}
             title="Refresh analytics"
@@ -221,123 +372,201 @@ export function AnalyticsPanel({ botId, runtime }) {
         </div>
       )}
 
-      <div className="analytics-stats">
-        <div className="analytics-stat">
-          <span className="analytics-stat-label"><Clock size={14} /> Uptime</span>
-          <strong>{formatDuration(data.liveUptimeSeconds)}</strong>
-          <small>Total connected time</small>
-        </div>
-        <div className="analytics-stat">
-          <span className="analytics-stat-label"><Activity size={14} /> Average ping</span>
-          <strong>{data.averagePing === null ? '—' : `${data.averagePing} ms`}</strong>
-          <small>Across all sessions</small>
-        </div>
-        <div className="analytics-stat">
-          <span className="analytics-stat-label"><Gauge size={14} /> Current ping</span>
-          <strong>{currentPing === null ? '—' : `${currentPing} ms`}</strong>
-          <small>{currentPing === null ? 'Bot is not connected' : 'Live gateway latency'}</small>
-        </div>
-        <div className="analytics-stat">
-          <span className="analytics-stat-label"><Terminal size={14} /> Commands executed</span>
-          <strong>{formatNumber(data.commandsTotal)}</strong>
-          <small>{formatNumber(rangeCommands)} in the last {range}h</small>
-        </div>
+      <div className="analytics-tabs" role="tablist" aria-label="Analytics sections">
+        {TABS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`analytics-tab${tab === item.id ? ' active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon size={15} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="analytics-grid">
-        <section className="analytics-card analytics-card-wide">
-          <header className="analytics-card-head">
-            <div>
-              <h2><BarChart3 size={16} /> Command activity</h2>
-              <p>Flows triggered per hour over the selected range.</p>
+      {tab === 'overview' && (
+        <>
+          <div className="analytics-stats">
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Clock size={14} /> Uptime</span>
+              <strong>{formatDuration(data.liveUptimeSeconds)}</strong>
+              <small>Total connected time</small>
             </div>
-            <span className="analytics-card-total">{formatNumber(rangeCommands)} total</span>
-          </header>
-          {rangeCommands === 0 ? (
-            <div className="analytics-empty">
-              <BarChart3 size={20} />
-              <span>No commands executed in this period yet.</span>
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Activity size={14} /> Average ping</span>
+              <strong>{data.averagePing === null ? '—' : `${data.averagePing} ms`}</strong>
+              <small>Across all sessions</small>
             </div>
-          ) : (
-            <>
-              <div className="analytics-bars" role="img" aria-label={`Command activity for the last ${range} hours`}>
-                {visible.map((point) => {
-                  const percent = point.commands > 0 ? Math.max(4, Math.round((point.commands / maxCommands) * 100)) : 0;
-                  return (
-                    <div className="analytics-bar-col" key={point.hour}>
-                      <div
-                        className={`analytics-bar${point.commands > 0 ? ' has-value' : ''}`}
-                        style={{ height: `${percent}%` }}
-                      >
-                        <span className="analytics-bar-tip">{`${fullLabel(point.hour)} · ${formatNumber(point.commands)} commands`}</span>
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Gauge size={14} /> Current ping</span>
+              <strong>{currentPing === null ? '—' : `${currentPing} ms`}</strong>
+              <small>{currentPing === null ? 'Bot is not connected' : 'Live gateway latency'}</small>
+            </div>
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Terminal size={14} /> Commands executed</span>
+              <strong>{formatNumber(data.commandsTotal)}</strong>
+              <small>{formatNumber(rangeCommands)} in the last {rangeLabel}</small>
+            </div>
+          </div>
+
+          <div className="analytics-overview-grid">
+            <section className="analytics-card analytics-quick-card">
+              <header className="analytics-card-head">
+                <div>
+                  <h2><Terminal size={16} /> Commands</h2>
+                  <p>{formatNumber(rangeCommands)} runs in the last {rangeLabel}</p>
+                </div>
+              </header>
+              {topCommands.length === 0 ? (
+                <div className="analytics-empty analytics-empty-sm">
+                  <Terminal size={18} />
+                  <span>Nothing tracked yet.</span>
+                </div>
+              ) : (
+                <div className="analytics-breakdown">
+                  {topCommands.slice(0, 3).map((item, index) => (
+                    <div className="analytics-breakdown-row" key={item.label}>
+                      <div className="analytics-breakdown-top">
+                        <span className="analytics-breakdown-label">
+                          <span className={`analytics-rank${index === 0 ? ' is-top' : ''}`}>{index + 1}</span>
+                          <code>{item.label}</code>
+                        </span>
+                        <span className="analytics-breakdown-value">{formatNumber(item.count)}</span>
+                      </div>
+                      <div className="analytics-breakdown-track">
+                        <span style={{ width: `${Math.max(3, Math.round((item.count / maxCommandCount) * 100))}%` }} />
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-              <div className="analytics-axis">
-                {axisPoints.map((point, index) => (
-                  <span key={point.hour} className={index === 0 ? 'is-start' : index === axisPoints.length - 1 ? 'is-end' : undefined}>
-                    {hourLabel(point.hour)}
-                  </span>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-
-        <section className="analytics-card">
-          <header className="analytics-card-head">
-            <div>
-              <h2><Activity size={16} /> Average ping</h2>
-              <p>Hourly gateway latency in milliseconds.</p>
-            </div>
-            <span className="analytics-card-total">{rangePing === null ? 'No data' : `${rangePing} ms avg`}</span>
-          </header>
-          <PingChart points={visible} />
-        </section>
-
-        <section className="analytics-card">
-          <header className="analytics-card-head">
-            <div>
-              <h2><Terminal size={16} /> Command breakdown</h2>
-              <p>Which commands and triggers ran most often.</p>
-            </div>
-            <span className="analytics-card-total">{formatNumber(data.commandsTotal)} all time</span>
-          </header>
-          {topCommands.length === 0 ? (
-            <div className="analytics-empty">
-              <Terminal size={20} />
-              <span>No command executions recorded yet. Run a slash command, keyword reply, or welcome flow in Discord.</span>
-            </div>
-          ) : (
-            <div className="analytics-breakdown">
-              {topCommands.slice(0, 10).map((item, index) => {
-                const share = data.commandsTotal > 0 ? Math.round((item.count / data.commandsTotal) * 100) : 0;
-                return (
-                  <div className="analytics-breakdown-row" key={item.label} title={`${item.label}: ${formatNumber(item.count)} executions`}>
-                    <div className="analytics-breakdown-top">
-                      <span className="analytics-breakdown-label">
-                        <span className={`analytics-rank${index === 0 ? ' is-top' : ''}`}>{index + 1}</span>
-                        <code>{item.label}</code>
-                      </span>
-                      <span className="analytics-breakdown-value">
-                        {formatNumber(item.count)} <small>{share}%</small>
-                      </span>
-                    </div>
-                    <div className="analytics-breakdown-track">
-                      <span style={{ width: `${Math.max(3, Math.round((item.count / maxCommandCount) * 100))}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-              {topCommands.length > 10 && (
-                <p className="analytics-breakdown-more">Showing top 10 of {topCommands.length} tracked commands.</p>
+                  ))}
+                </div>
               )}
+              <button type="button" className="analytics-link-btn" onClick={() => setTab('commands')}>
+                Open commands <ChevronRight size={14} />
+              </button>
+            </section>
+
+            <section className="analytics-card analytics-quick-card">
+              <header className="analytics-card-head">
+                <div>
+                  <h2><Server size={16} /> Servers</h2>
+                  <p>{formatNumber(servers.total)} {Number(servers.total) === 1 ? 'server' : 'servers'} · {formatNumber(servers.totalMembers)} members</p>
+                </div>
+              </header>
+              {recentServers.length === 0 ? (
+                <div className="analytics-empty analytics-empty-sm">
+                  <Server size={18} />
+                  <span>No servers reported yet.</span>
+                </div>
+              ) : (
+                renderServersList(3)
+              )}
+              <button type="button" className="analytics-link-btn" onClick={() => setTab('servers')}>
+                Open servers <ChevronRight size={14} />
+              </button>
+            </section>
+
+            <section className="analytics-card analytics-quick-card">
+              <header className="analytics-card-head">
+                <div>
+                  <h2><Gauge size={16} /> Latency</h2>
+                  <p>Average over the last {rangeLabel}</p>
+                </div>
+                <span className="analytics-card-total">{rangePing === null ? 'No data' : `${rangePing} ms avg`}</span>
+              </header>
+              <div className="analytics-quick-metrics">
+                <div>
+                  <span>Current</span>
+                  <strong>{currentPing === null ? '—' : `${currentPing} ms`}</strong>
+                </div>
+                <div>
+                  <span>All time</span>
+                  <strong>{data.averagePing === null ? '—' : `${data.averagePing} ms`}</strong>
+                </div>
+              </div>
+              <button type="button" className="analytics-link-btn" onClick={() => setTab('latency')}>
+                Open latency <ChevronRight size={14} />
+              </button>
+            </section>
+          </div>
+        </>
+      )}
+
+      {tab === 'commands' && (
+        <div className="analytics-grid">
+          {renderCommandActivity()}
+          {renderCommandBreakdown(10)}
+        </div>
+      )}
+
+      {tab === 'servers' && (
+        <>
+          <div className="analytics-stats analytics-stats-two">
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Server size={14} /> Connected servers</span>
+              <strong>{formatNumber(servers.total)}</strong>
+              <small>Servers the bot is in right now</small>
             </div>
-          )}
-        </section>
-      </div>
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Users size={14} /> Total members</span>
+              <strong>{formatNumber(servers.totalMembers)}</strong>
+              <small>Combined member count across servers</small>
+            </div>
+          </div>
+
+          <section className="analytics-card">
+            <header className="analytics-card-head">
+              <div>
+                <h2><Server size={16} /> Recent servers</h2>
+                <p>The last 5 servers the bot joined or reported.</p>
+              </div>
+              <span className="analytics-card-total">{recentServers.length} shown</span>
+            </header>
+            {recentServers.length === 0 ? (
+              <div className="analytics-empty">
+                <Server size={20} />
+                <span>No servers reported yet. Start the bot and add it to a Discord server.</span>
+              </div>
+            ) : (
+              renderServersList()
+            )}
+            <p className="analytics-footnote">Member counts refresh while the bot is connected to Discord.</p>
+          </section>
+        </>
+      )}
+
+      {tab === 'latency' && (
+        <>
+          <div className="analytics-stats analytics-stats-two">
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Activity size={14} /> Average ping ({rangeLabel})</span>
+              <strong>{rangePing === null ? '—' : `${rangePing} ms`}</strong>
+              <small>{pingValid.length} hourly {pingValid.length === 1 ? 'sample' : 'samples'}</small>
+            </div>
+            <div className="analytics-stat">
+              <span className="analytics-stat-label"><Gauge size={14} /> Current ping</span>
+              <strong>{currentPing === null ? '—' : `${currentPing} ms`}</strong>
+              <small>{currentPing === null ? 'Bot is not connected' : 'Live gateway latency'}</small>
+            </div>
+          </div>
+          <section className="analytics-card analytics-card-wide">
+            <header className="analytics-card-head">
+              <div>
+                <h2><Activity size={16} /> Average ping</h2>
+                <p>Hourly gateway latency in milliseconds.</p>
+              </div>
+              <span className="analytics-card-total">{rangePing === null ? 'No data' : `${rangePing} ms avg`}</span>
+            </header>
+            <PingChart points={visible} />
+          </section>
+        </>
+      )}
     </div>
   );
 }

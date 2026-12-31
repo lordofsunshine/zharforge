@@ -28,13 +28,13 @@
 
 <table>
   <tr>
-    <td width="33.33%" align="center"><a href="https://i.postimg.cc/Qtsg6TbF/image.png"><img src="https://i.postimg.cc/Qtsg6TbF/image.png" width="100%" alt="Zharforge screenshot 1" /></a></td>
-    <td width="33.33%" align="center"><a href="https://i.postimg.cc/1Rv0H4N3/image.png"><img src="https://i.postimg.cc/1Rv0H4N3/image.png" width="100%" alt="Zharforge screenshot 2" /></a></td>
-    <td width="33.33%" align="center"><a href="https://i.postimg.cc/zfYTBg4j/image.png"><img src="https://i.postimg.cc/zfYTBg4j/image.png" width="100%" alt="Zharforge screenshot 3" /></a></td>
+    <td width="33.33%" align="center"><a href="https://i.postimg.cc/tsxt3fH7/screenshot-analytics-logs.png"><img src="https://i.postimg.cc/tsxt3fH7/screenshot-analytics-logs.png" width="100%" alt="Zharforge screenshot 1" /></a></td>
+    <td width="33.33%" align="center"><a href="https://i.postimg.cc/MnQb7486/screenshot-builder-actions.png"><img src="https://i.postimg.cc/MnQb7486/screenshot-builder-actions.png" width="100%" alt="Zharforge screenshot 2" /></a></td>
+    <td width="33.33%" align="center"><a href="https://i.postimg.cc/rDrC1bLs/screenshot-builder-trigger.png"><img src="https://i.postimg.cc/rDrC1bLs/screenshot-builder-trigger.png" width="100%" alt="Zharforge screenshot 3" /></a></td>
   </tr>
   <tr>
-    <td width="33.33%" align="center"><a href="https://i.postimg.cc/xCtmtF8x/image.png"><img src="https://i.postimg.cc/xCtmtF8x/image.png" width="100%" alt="Zharforge screenshot 4" /></a></td>
-    <td width="33.33%" align="center"><a href="https://i.postimg.cc/05XmS3Lj/image.png"><img src="https://i.postimg.cc/05XmS3Lj/image.png" width="100%" alt="Zharforge screenshot 5" /></a></td>
+    <td width="33.33%" align="center"><a href="https://i.postimg.cc/G4yJFN1H/screenshot-dashboard.png"><img src="https://i.postimg.cc/G4yJFN1H/screenshot-dashboard.png" width="100%" alt="Zharforge screenshot 4" /></a></td>
+    <td width="33.33%" align="center"><a href="https://i.postimg.cc/v4VLrjdm/screenshot-landing.png"><img src="https://i.postimg.cc/v4VLrjdm/screenshot-landing.png" width="100%" alt="Zharforge screenshot 5" /></a></td>
     <td width="33.33%"></td>
   </tr>
 </table>
@@ -47,26 +47,41 @@
 
 # 🇬🇧 English
 
-Zharforge is a Discord bot builder with built-in hosting and documented support for importing and exporting workflows. Sign in with Discord, connect your bot token, configure triggers and actions in the browser, and then start or stop your bot whenever you need to.
+Zharforge is a Discord bot builder that hosts bots for you and documents the workflow JSON format it imports and exports. After you sign in with Discord and connect a bot token, you can configure triggers and actions in the browser, import or export flows, and start or stop the bot whenever you need it.
 
-This is the first version of the project, and there is more to come, so support its development by giving the repository a star! ⭐
+The project is still young and under active development, so a star helps support its growth. ⭐
 
 🌐 **Explore the project in more detail:** [wiki.lordofsunshine.wiki](https://wiki.lordofsunshine.wiki/)
 
+## 🆕 What's New
+
+Recent updates expanded the trigger and action set and made the builder more comfortable to use:
+
+- Flows can now start from select menus, modals, role changes, new threads and voice state changes, on top of slash commands, keywords, reactions, buttons, welcomes and leaves.
+- Messages can carry polls, giveaways, suggestions, select menus, modal forms and Discord markdown with a live preview.
+- Member actions and buttons can target another user through an ID, mention or variable, and every role or moderation action now requires a staff role gate.
+- Slash commands that contain moderation or role actions receive matching Discord default member permissions, while the runtime role gate still applies to every run.
+- Flows support variables, XP, levels, balance, temporary roles, temporary channels and persistent scheduled tasks stored in SQLite.
+- The builder gained compact flow groups, a pinned sidebar, a hideable preview, an overflow top menu, analytics charts and a downloadable PDF copy of the documentation.
+- Pending buttons show a rotating border while an action runs, and leaving a bot with unsaved changes asks for confirmation.
+- Host controls now include a per-user process limit, clearer runtime errors and automatic cleanup of giveaway, suggestion and starboard records older than 30 days.
+
 ## ✨ Features
 
-- **Triggers:** slash commands, keyword matches, and welcome events for new members.
-- **Actions:** send messages, add reactions, add or remove roles, kick members, and ban members.
-- **Rich messages:** variables, embeds, attachments, and buttons.
-- **Button actions:** reply, add or remove a role, or kick or ban the member who clicked the button.
+- **Triggers:** slash commands, keywords, welcome and leave events, reactions, buttons, select menus, modals, role changes, new threads, and voice state changes.
+- **Actions:** send messages, polls, giveaways, suggestions, select menus, modals, reactions, roles and temporary roles, temporary channels, timeouts, kick, ban, variables, XP, levels, balance, starboard, and internal JSON storage.
+- **Rich messages:** Discord markdown with live preview, variables, embeds, attachments, buttons, select menus, and modal forms.
+- **Button actions:** reply, add or remove a role, or kick or ban a member. Moderation and role actions can target a specific user by ID, mention or variable, and require a role from the user who runs them.
+- **Persistent state:** per-user and per-server variables, XP and levels, balance, internal JSON data, and scheduled cleanup tasks stored in SQLite.
+- **Starboard:** configurable channel, reaction emoji, and threshold for reposting popular messages from public channels.
 - **Workflow controls:** per-flow cooldowns, ordered actions, stop-on-error behavior, and optional parallel message actions.
 - **JSON import and export:** import and export workflows using the documented JSON format.
-- **Developer documentation:** descriptions of triggers, actions, button actions, and the import format are available at `/docs`.
-- **Bot settings:** presence settings, test-server command synchronization, invite links, and token rotation.
+- **Developer documentation:** the full reference for triggers, actions, variables, rich messages, starboard, analytics, limits, and the import format is available at `/docs`, with a downloadable PDF.
+- **Bot settings:** presence settings, test-server command synchronization, starboard setup, invite links, and token rotation.
 - **Runtime logs:** live logs with incremental polling and an API for checking the current process status.
-- **Analytics:** uptime, ping, and command activity.
+- **Analytics:** tabbed overview with uptime, command activity, recent servers, member counts, and latency.
 - **Workflow tools:** duplicate workflows, send test messages, and select Discord channels and roles.
-- **Host limits:** per-user bot limits, optional Discord account allowlisting, and configurable process, memory, CPU, and disk limits.
+- **Host limits:** per-user bot limits, a per-user running process cap, optional Discord account allowlisting, and configurable process, memory, CPU, and disk limits.
 
 ## 🚀 Getting started
 
@@ -118,6 +133,7 @@ This is the first version of the project, and there is more to come, so support 
 | `MAX_BOTS_PER_USER` | `3` | Maximum number of bots per Discord user. |
 | `MAX_FLOWS_PER_BOT` | `100` | Maximum number of flows per bot. |
 | `MAX_BOT_PROCESSES` | `20` | Maximum number of bot processes running at the same time on this host. |
+| `MAX_BOT_PROCESSES_PER_USER` | `5` | Maximum number of bot processes one Discord user can run at the same time. |
 | `BOT_MEMORY_MB` | `256` | V8 heap limit in MiB for each bot process. The host also stops a process if its RSS exceeds 150% of this value. |
 | `MAX_BOT_CPU_PERCENT` | `90` | CPU usage threshold per bot process. A bot is stopped after three consecutive five-second samples above this threshold. |
 | `MAX_CONCURRENT_FLOWS` | `10` | Maximum number of flows executing concurrently in one bot process. |
@@ -150,7 +166,7 @@ I have linked the hosted platform from the GitHub project so you can try the ser
 - Unsafe API requests without a matching same-origin `Origin` are rejected.
 - Bot tokens are verified through Discord REST, encrypted with AES-256-GCM, and never returned to the browser.
 - Uploaded content is identified by file signatures. SVG files are not served inline; uploaded files use `nosniff` and a restrictive sandbox CSP.
-- Child bot processes receive only a small environment-variable allowlist and have a configurable V8 heap limit.
+- Child bot processes receive only a small environment-variable allowlist and have a configurable V8 heap limit. They do not load the host `.env` file.
 - Bot creation, upload quotas, and configuration updates use atomic database operations or optimistic version checks.
 - API responses are not cached. Versioned build assets use long-lived immutable caching. Text and API responses are compressed with Brotli or gzip when the client supports it.
 
@@ -165,6 +181,8 @@ I have linked the hosted platform from the GitHub project so you can try the ser
 
 Keep the database and encryption key backed up together. Losing the encryption key makes stored bot tokens unusable.
 
+Giveaway, suggestion and starboard records are pruned after 30 days, and records attached to deleted messages are cleaned up immediately.
+
 </details>
 
 <details>
@@ -177,21 +195,21 @@ Run `npm test` to execute the automated unit tests. Run `npm audit` regularly an
 <details>
 <summary>📚 Developer documentation</summary>
 
-Open `http://localhost:3000/docs` for the full flow JSON reference. It explains how to write flow files outside the platform, import them into a bot, save the configuration, and start the bot. The same page is available from the **Docs** button in the builder's top bar.
+Open `http://localhost:3000/docs` for the full flow JSON reference. It explains how to write flow files outside the platform, import them into a bot, save the configuration, and start the bot. The same page is available from the **Docs** button in the builder's top bar, and the complete documentation can be downloaded as a PDF.
 
 </details>
 
 <details>
 <summary>🤖 Bot permissions</summary>
 
-The invite link requests these Discord permissions: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Manage Roles, Kick Members, and Ban Members. To use kick and ban actions, re-invite the bot or grant Kick Members and Ban Members to its role manually. The bot's highest role must be above the roles and members it needs to manage.
+The invite link requests these Discord permissions: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Manage Roles, Manage Channels, Kick Members, Ban Members, and Moderate Members. To use newer actions, re-invite the bot with the link from Bot settings or grant those permissions to its role manually. The bot's highest role must be above the roles and members it needs to manage.
 
 </details>
 
 <details>
 <summary>🧩 Discord intents</summary>
 
-Keyword triggers require **Message Content Intent**, while welcome triggers require **Server Members Intent**. Enable the required privileged intents in the Discord Developer Portal under **Bot**, and then restart Zharforge.
+Keyword triggers and starboard require **Message Content Intent**, while welcome, leave, and role triggers require **Server Members Intent**. Reaction triggers, voice triggers, and other interactions use default intents. Enable the required privileged intents in the Discord Developer Portal under **Bot**, then restart Zharforge. Starboard only reposts public source channels where `@everyone` can view the channel.
 
 </details>
 
@@ -201,26 +219,41 @@ Keyword triggers require **Message Content Intent**, while welcome triggers requ
 
 # 🇷🇺 Русский
 
-Конструктор Discord-ботов со встроенным хостингом и поддержкой импорта и экспорта сценариев, для которых есть отдельная документация. Войдите через Discord, подключите токен бота, настройте триггеры и действия в браузере, а затем запускайте или останавливайте бота по мере необходимости.
+Zharforge это конструктор Discord-ботов, который берёт хостинг на себя и документирует формат JSON для импорта и экспорта сценариев. После входа через Discord и подключения токена бота вы настраиваете триггеры и действия в браузере, переносите сценарии через JSON и запускаете или останавливаете бота, когда это нужно.
 
-Это только первая версия проекта, дальше будет больше, поэтому поддержите его звёздами! ⭐
+Проект ещё молодой и активно развивается, поэтому звезда помогает его поддержать. ⭐
 
 🌐 **Подробнее о проекте:** [wiki.lordofsunshine.wiki](https://wiki.lordofsunshine.wiki/)
 
+## 🆕 Что нового
+
+Последние обновления расширили набор триггеров и действий и сделали работу в конструкторе удобнее:
+
+- Сценарии теперь запускаются не только по slash-командам, ключевым словам, реакциям, кнопкам, приветствиям и уходу участников, но и по меню выбора, модальным окнам, изменению ролей, новым веткам и голосовому состоянию.
+- Сообщения могут содержать опросы, розыгрыши, предложения, меню выбора, модальные формы и Discord-разметку с живым предпросмотром.
+- Действия с участниками и кнопки умеют выбирать цель по ID, упоминанию или переменной, а для каждого действия с ролью или модерацией теперь обязательна проверка роли у того, кто его запускает.
+- Slash-команды с модерационными действиями и действиями с ролями получают соответствующие права Discord по умолчанию, при этом проверка роли всё равно выполняется при каждом запуске.
+- Сценарии поддерживают переменные, XP, уровни, баланс, временные роли, временные каналы и отложенные задачи, которые хранятся в SQLite.
+- В конструкторе появились компактные группы сценариев, закреплённая боковая панель, скрываемый предпросмотр, верхнее меню с переполнением, графики аналитики и скачиваемая PDF-версия документации.
+- Кнопки с ожидающим действием показывают вращающуюся рамку, а выход из бота с несохранёнными изменениями теперь требует подтверждения.
+- В ограничениях хостинга появился лимит процессов на пользователя, ошибки запуска стали понятнее, а записи розыгрышей, предложений и starboard старше 30 дней удаляются автоматически.
+
 ## ✨ Возможности
 
-- **Триггеры:** slash-команды, совпадения по ключевым словам и приветствие новых участников.
-- **Действия:** отправка сообщений, добавление реакций, выдача и снятие ролей, исключение и блокировка участников.
-- **Расширенные сообщения:** переменные, embed-вставки, вложения и кнопки.
-- **Действия кнопок:** ответ, выдача или снятие роли, исключение либо блокировка участника, который нажал кнопку.
+- **Триггеры:** slash-команды, ключевые слова, приветствие и уход участников, реакции, кнопки, меню выбора, модальные окна, изменение ролей, новые ветки и изменение голосового состояния.
+- **Действия:** отправка сообщений, опросы, розыгрыши, предложения, меню выбора, модальные окна, реакции, роли и временные роли, временные каналы, тайм-ауты, исключение и блокировка, переменные, XP, уровни, баланс, starboard и внутреннее JSON-хранилище.
+- **Расширенные сообщения:** Discord-разметка с живым предпросмотром, переменные, embed-вставки, вложения, кнопки, меню выбора и модальные формы.
+- **Действия кнопок:** ответ, выдача или снятие роли, исключение либо блокировка участника. Действия с ролями и модерацией могут выбрать другого пользователя по ID, упоминанию или переменной и требуют роль от того, кто их запускает.
+- **Постоянное состояние:** пользовательские и серверные переменные, XP и уровни, баланс, внутренние JSON-данные и отложенные задачи очистки в SQLite.
+- **Starboard:** настраиваемые канал, эмодзи реакции и порог для публикации популярных сообщений из публичных каналов.
 - **Управление сценариями:** задержка повторного запуска для каждого сценария, заданный порядок действий, остановка при ошибке и возможность параллельной отправки сообщений.
 - **Импорт и экспорт JSON:** перенос сценариев с помощью документированного формата JSON.
-- **Документация для разработчиков:** описание триггеров, действий, действий кнопок и формата импорта доступно по адресу `/docs`.
-- **Настройки ботов:** управление статусом, синхронизация команд с тестовым сервером, ссылки-приглашения и смена токена.
+- **Документация для разработчиков:** полный справочник по триггерам, действиям, переменным, расширенным сообщениям, starboard, аналитике, лимитам и формату импорта доступен по адресу `/docs`, включая скачивание PDF.
+- **Настройки ботов:** управление статусом, синхронизация команд с тестовым сервером, настройка starboard, ссылки-приглашения и смена токена.
 - **Журнал событий:** просмотр новых записей и API для проверки текущего состояния процессов.
-- **Статистика:** время работы, ping и активность команд.
+- **Статистика:** вкладки с обзором, временем работы, активностью команд, недавними серверами, числом участников и задержкой.
 - **Инструменты для сценариев:** дублирование сценариев, отправка тестовых сообщений, выбор каналов и ролей Discord.
-- **Ограничения хостинга:** лимиты количества ботов на пользователя, необязательный список разрешённых аккаунтов Discord и настраиваемые ограничения процессов, памяти, CPU и дискового пространства.
+- **Ограничения хостинга:** лимиты количества ботов на пользователя, лимит одновременно запущенных процессов на пользователя, необязательный список разрешённых аккаунтов Discord и настраиваемые ограничения процессов, памяти, CPU и дискового пространства.
 
 ## 🚀 Начало работы
 
@@ -272,6 +305,7 @@ Keyword triggers require **Message Content Intent**, while welcome triggers requ
 | `MAX_BOTS_PER_USER` | `3` | Максимальное количество ботов на одного пользователя Discord. |
 | `MAX_FLOWS_PER_BOT` | `100` | Максимальное количество сценариев для одного бота. |
 | `MAX_BOT_PROCESSES` | `20` | Максимальное количество процессов ботов, которые могут одновременно работать на этом сервере. |
+| `MAX_BOT_PROCESSES_PER_USER` | `5` | Максимальное количество процессов ботов, которые один пользователь Discord может запустить одновременно. |
 | `BOT_MEMORY_MB` | `256` | Лимит кучи V8 в MiB для каждого процесса бота. Сервер также остановит процесс, если его RSS превысит 150% от этого значения. |
 | `MAX_BOT_CPU_PERCENT` | `90` | Порог использования CPU для одного процесса бота. Бот будет остановлен, если три проверки подряд с интервалом в пять секунд покажут превышение этого порога. |
 | `MAX_CONCURRENT_FLOWS` | `10` | Максимальное количество сценариев, которые могут одновременно выполняться в одном процессе бота. |
@@ -304,7 +338,7 @@ Keyword triggers require **Message Content Intent**, while welcome triggers requ
 - API отклоняет небезопасные запросы, если их заголовок `Origin` не соответствует источнику сервиса.
 - Токены ботов проверяются через Discord REST API, шифруются с помощью AES-256-GCM и никогда не передаются обратно в браузер.
 - Тип загруженного файла определяется по сигнатуре. SVG-файлы не отображаются напрямую; для загруженных файлов устанавливаются заголовок `nosniff` и ограничивающая CSP-политика с `sandbox`.
-- Дочерние процессы ботов получают только ограниченный список переменных окружения, а для каждого процесса можно настроить лимит кучи V8.
+- Дочерние процессы ботов получают только ограниченный список переменных окружения, а для каждого процесса можно настроить лимит кучи V8. Файл `.env` хоста они не загружают.
 - Создание ботов, контроль квот загрузки и изменение настроек выполняются с помощью атомарных операций базы данных или оптимистической проверки версии.
 - Ответы API не кэшируются. Для статических файлов сборки с версией используется длительное неизменяемое кэширование. Текстовые ответы и ответы API сжимаются с помощью Brotli или gzip, если клиент их поддерживает.
 
@@ -319,6 +353,8 @@ Keyword triggers require **Message Content Intent**, while welcome triggers requ
 
 Храните резервные копии базы данных и ключа шифрования вместе. Без ключа сохранённые токены ботов нельзя будет расшифровать и использовать.
 
+Записи розыгрышей, предложений и starboard удаляются через 30 дней, а записи, привязанные к удалённым сообщениям, очищаются сразу.
+
 </details>
 
 <details>
@@ -331,21 +367,21 @@ Keyword triggers require **Message Content Intent**, while welcome triggers requ
 <details>
 <summary>📚 Документация для разработчиков</summary>
 
-Полная документация по JSON-сценариям доступна по адресу `http://localhost:3000/docs`. В ней описано, как создавать файлы сценариев вне платформы, импортировать их в бота, сохранять настройки и запускать бота. Открыть эту страницу также можно кнопкой **Docs** в верхней панели конструктора.
+Полная документация по JSON-сценариям доступна по адресу `http://localhost:3000/docs`. В ней описано, как создавать файлы сценариев вне платформы, импортировать их в бота, сохранять настройки и запускать бота. Открыть эту страницу также можно кнопкой **Docs** в верхней панели конструктора, а всю документацию можно скачать в PDF.
 
 </details>
 
 <details>
 <summary>🤖 Разрешения бота</summary>
 
-Ссылка-приглашение запрашивает следующие разрешения Discord: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Manage Roles, Kick Members и Ban Members. Чтобы использовать действия исключения и блокировки, пригласите бота повторно или вручную выдайте ему разрешения Kick Members и Ban Members. Роль бота должна находиться выше ролей и участников, которыми он должен управлять.
+Ссылка-приглашение запрашивает следующие разрешения Discord: View Channels, Send Messages, Embed Links, Attach Files, Read Message History, Add Reactions, Manage Roles, Manage Channels, Kick Members, Ban Members и Moderate Members. Чтобы использовать новые действия, пригласите бота повторно по ссылке из настроек бота или вручную выдайте его роли эти разрешения. Роль бота должна находиться выше ролей и участников, которыми он должен управлять.
 
 </details>
 
 <details>
 <summary>🧩 Intents Discord</summary>
 
-Для триггеров по ключевым словам требуется **Message Content Intent**, а для приветствий новых участников требуется **Server Members Intent**. Включите необходимые привилегированные intents в Discord Developer Portal, в разделе **Bot**, а затем перезапустите бота.
+Для триггеров по ключевым словам и starboard требуется **Message Content Intent**, а для приветствий, ухода участников и изменения ролей требуется **Server Members Intent**. Триггеры реакций, голосовые триггеры и остальные взаимодействия используют стандартные intents. Включите необходимые привилегированные intents в Discord Developer Portal, в разделе **Bot**, а затем перезапустите бота. Starboard публикует сообщения только из публичных каналов, где `@everyone` может просматривать канал.
 
 </details>
 

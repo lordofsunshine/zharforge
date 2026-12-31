@@ -42,7 +42,7 @@ export function LogsPanel({ logs, open, onClose }) {
           <span className="count-badge">{logs.length}</span>
         </div>
         <div className="logs-actions">
-          <button type="button" className="icon-btn icon-btn-sm" onClick={copyLogs} disabled={logs.length === 0} title="Copy logs" aria-label="Copy logs">
+          <button type="button" className={`icon-btn icon-btn-sm${copied ? ' is-copied' : ''}`} onClick={copyLogs} disabled={logs.length === 0} title="Copy logs" aria-label="Copy logs">
             {copied ? <Check size={15} /> : <Copy size={15} />}
           </button>
           <button type="button" className="icon-btn icon-btn-sm" onClick={onClose} title="Close logs" aria-label="Close logs">

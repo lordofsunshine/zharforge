@@ -6,3 +6,6 @@ server.txt
 .freebuff/
 .deploy/
 *.log
+
+*.zip
+screenshot-*.png

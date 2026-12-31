@@ -6,7 +6,7 @@ const serverDir = path.dirname(fileURLToPath(import.meta.url));
 export const rootDir = path.resolve(serverDir, '..');
 const envPath = path.join(rootDir, '.env');
 
-if (fs.existsSync(envPath)) {
+if (!process.env.ZHARFORGE_BOT_CHILD && fs.existsSync(envPath)) {
   process.loadEnvFile(envPath);
 }
 
@@ -33,6 +33,7 @@ function parseTrustedProxies(value) {
 export const config = {
   port,
   host: process.env.HOST || '0.0.0.0',
+  botChild: process.env.ZHARFORGE_BOT_CHILD === '1',
   trustProxy: parseTrustedProxies(process.env.TRUST_PROXY || ''),
   clientId: process.env.DISCORD_CLIENT_ID || '',
   clientSecret: process.env.DISCORD_CLIENT_SECRET || '',
@@ -52,6 +53,7 @@ export const config = {
   restrictedMode: enabled(process.env.RESTRICTED_MODE, false),
   restrictedRunMs: 15 * 60 * 1000,
   maxBotProcesses: positiveInt(process.env.MAX_BOT_PROCESSES, 20),
+  maxBotProcessesPerUser: positiveInt(process.env.MAX_BOT_PROCESSES_PER_USER, 5),
   botMemoryMb: positiveInt(process.env.BOT_MEMORY_MB, 256),
   maxBotCpuPercent: Math.min(100, positiveInt(process.env.MAX_BOT_CPU_PERCENT, 90)),
   maxConcurrentFlows: positiveInt(process.env.MAX_CONCURRENT_FLOWS, 10),

@@ -156,7 +156,7 @@
     width: 100%;
     min-width: 0;
     max-width: none;
-    padding: 7px 9px;
+    padding: 5px 7px;
   }
 
   .builder-sidebar .flow-item-text small {
@@ -164,8 +164,12 @@
   }
 
   .builder-sidebar .flow-item-icon {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
+  }
+
+  .flow-item-badge {
+    max-width: 76px;
   }
 
   .builder-nav {
